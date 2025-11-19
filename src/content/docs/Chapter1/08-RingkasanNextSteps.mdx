@@ -1,5 +1,5 @@
 ---
-title : "Ringkasan & Next Steps"
+title: "Ringkasan & Next Steps"
 ---
 
 ## Praktik: Yang Harus Dikerjakan
@@ -30,7 +30,6 @@ project-root/
 ├── .gitignore
 └── README.md
 ```
-
 
 ### Langkah 2: Testing Checklist Lengkap
 
@@ -82,7 +81,6 @@ Gunakan Insomnia/Postman untuk test semua scenarios:
 ✅ Invalid ID → 400 Bad Request
 ```
 
-
 ### Langkah 3: Create README Documentation
 
 Buat file `README.md` untuk dokumentasi project:
@@ -111,13 +109,11 @@ REST API sederhana menggunakan Node.js, Express, dan layered architecture.
 - Nodemon (development)
 
 ## Installation
-
 ```
-
 
 # Clone repository
 
-git clone <repository-url>
+git clone `<repository-url>`
 
 # Install dependencies
 
@@ -145,11 +141,11 @@ GET /v1/ping
 ### Users
 ```
 
-POST   /v1/user          - Create user
-GET    /v1/user/all      - Get all users
-GET    /v1/user/:id      - Get user by ID
-PUT    /v1/user/:id      - Update user
-DELETE /v1/user/:id      - Delete user
+POST /v1/user - Create user
+GET /v1/user/all - Get all users
+GET /v1/user/:id - Get user by ID
+PUT /v1/user/:id - Update user
+DELETE /v1/user/:id - Delete user
 
 ```
 
@@ -158,12 +154,12 @@ DELETE /v1/user/:id      - Delete user
 ```
 
 src/
-├── controllers/    \# HTTP request/response handling
-├── services/       \# Business logic
-├── models/         \# Data access layer
-├── schemas/        \# Validation schemas
-├── routes/         \# Route definitions
-└── server.js       \# Entry point
+├── controllers/ \# HTTP request/response handling
+├── services/ \# Business logic
+├── models/ \# Data access layer
+├── schemas/ \# Validation schemas
+├── routes/ \# Route definitions
+└── server.js \# Entry point
 
 ```
 
@@ -179,7 +175,6 @@ PORT=3000
 
 MIT
 ```
-
 
 ### Langkah 4: Setup .gitignore
 
@@ -210,8 +205,7 @@ Thumbs.db
 .idea/
 ```
 
-
-***
+---
 
 ## Materi: Pengetahuan \& Konsep
 
@@ -252,7 +246,6 @@ Response kembali ke Client
     - JSON data
 ```
 
-
 ### Layered Architecture Benefits
 
 **1. Separation of Concerns**
@@ -284,7 +277,6 @@ Response kembali ke Client
 - Service functions bisa digunakan ulang
 - DAO functions bisa digunakan di berbagai services
 - Validation schemas bisa di-share
-
 
 ### Key Concepts Review
 
@@ -323,7 +315,6 @@ Response kembali ke Client
 - Input validation
 - Proper error handling
 
-
 ### Limitations Current Implementation
 
 **1. Data Storage**
@@ -356,7 +347,6 @@ Response kembali ke Client
 - No environment-based config
 - No .env file
 
-
 ### Next Steps untuk Production-Ready API
 
 **1. Database Integration**
@@ -388,26 +378,26 @@ npm install jsonwebtoken bcryptjs
 
 ```javascript
 // middleware/auth.middleware.js
-import jwt from 'jsonwebtoken';
+import jwt from "jsonwebtoken";
 
 export const authenticate = (req, res, next) => {
-  const token = req.header('Authorization')?.replace('Bearer ', '');
-  
+  const token = req.header("Authorization")?.replace("Bearer ", "");
+
   if (!token) {
     return res.status(401).json({
-      status: 'failure',
-      message: 'Access denied. No token provided.'
+      status: "failure",
+      message: "Access denied. No token provided.",
     });
   }
-  
+
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
     next();
   } catch (error) {
     res.status(400).json({
-      status: 'failure',
-      message: 'Invalid token.'
+      status: "failure",
+      message: "Invalid token.",
     });
   }
 };
@@ -416,10 +406,10 @@ export const authenticate = (req, res, next) => {
 **Usage di Routes:**
 
 ```javascript
-import { authenticate } from '../middleware/auth.middleware.js';
+import { authenticate } from "../middleware/auth.middleware.js";
 
 // Protected route
-router.get('/profile', authenticate, userController.getProfile);
+router.get("/profile", authenticate, userController.getProfile);
 ```
 
 **3. Environment Configuration**
@@ -442,7 +432,7 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 Load di `server.js`:
 
 ```javascript
-import dotenv from 'dotenv';
+import dotenv from "dotenv";
 dotenv.config();
 
 const PORT = process.env.PORT || 3000;
@@ -460,21 +450,23 @@ npm install winston
 
 ```javascript
 // utils/logger.js
-import winston from 'winston';
+import winston from "winston";
 
 const logger = winston.createLogger({
-  level: 'info',
+  level: "info",
   format: winston.format.json(),
   transports: [
-    new winston.transports.File({ filename: 'error.log', level: 'error' }),
-    new winston.transports.File({ filename: 'combined.log' })
-  ]
+    new winston.transports.File({ filename: "error.log", level: "error" }),
+    new winston.transports.File({ filename: "combined.log" }),
+  ],
 });
 
-if (process.env.NODE_ENV !== 'production') {
-  logger.add(new winston.transports.Console({
-    format: winston.format.simple()
-  }));
+if (process.env.NODE_ENV !== "production") {
+  logger.add(
+    new winston.transports.Console({
+      format: winston.format.simple(),
+    })
+  );
 }
 
 export default logger;
@@ -486,10 +478,10 @@ export default logger;
 // middleware/error.middleware.js
 export const errorHandler = (err, req, res, next) => {
   logger.error(err.stack);
-  
+
   res.status(err.status || 500).json({
-    status: 'error',
-    message: err.message || 'Internal Server Error'
+    status: "error",
+    message: err.message || "Internal Server Error",
   });
 };
 
@@ -506,12 +498,14 @@ npm install cors
 ```
 
 ```javascript
-import cors from 'cors';
+import cors from "cors";
 
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
-  credentials: true
-}));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    credentials: true,
+  })
+);
 ```
 
 **7. Rate Limiting**
@@ -523,14 +517,14 @@ npm install express-rate-limit
 ```
 
 ```javascript
-import rateLimit from 'express-rate-limit';
+import rateLimit from "express-rate-limit";
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100 // limit each IP to 100 requests per windowMs
+  max: 100, // limit each IP to 100 requests per windowMs
 });
 
-app.use('/api/', limiter);
+app.use("/api/", limiter);
 ```
 
 **8. Testing**
@@ -545,14 +539,14 @@ npm install --save-dev jest supertest
 
 ```javascript
 // __tests__/user.controller.test.js
-import request from 'supertest';
-import app from '../src/server';
+import request from "supertest";
+import app from "../src/server";
 
-describe('User API', () => {
-  test('GET /v1/user/all should return all users', async () => {
-    const response = await request(app).get('/v1/user/all');
+describe("User API", () => {
+  test("GET /v1/user/all should return all users", async () => {
+    const response = await request(app).get("/v1/user/all");
     expect(response.status).toBe(200);
-    expect(response.body.status).toBe('success');
+    expect(response.body.status).toBe("success");
   });
 });
 ```
@@ -574,7 +568,6 @@ Platform options:
 - **AWS EC2**: Full control
 - **DigitalOcean**: Simple VPS
 - **Railway**: Modern platform
-
 
 ### Best Practices Summary
 
@@ -609,7 +602,6 @@ Platform options:
 - ✅ Testing
 - ✅ Documentation
 
-
 ### Recommended Learning Path
 
 **1. Database Integration** (Next immediate step)
@@ -638,7 +630,6 @@ Platform options:
 - CI/CD pipelines
 - Monitoring dan logging
 - Deployment strategies
-
 
 ### Ringkasan Sesi 1-8
 
@@ -671,6 +662,5 @@ Platform options:
 - Code organization
 
 Selamat! Anda telah menyelesaikan pembelajaran pembuatan REST API dengan Node.js dan Express. API yang Anda buat sudah memiliki fondasi yang solid dan siap untuk dikembangkan lebih lanjut ke arah production-ready application dengan database integration, authentication, dan deployment.
+
 <span style="display:none"></span>
-
-

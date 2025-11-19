@@ -2,6 +2,8 @@
 title: "REST API Fundamentals"
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ## Praktik: Yang Harus Dikerjakan
 
 ### Langkah 1: Install http-status-codes Package
@@ -16,13 +18,13 @@ Buat file `src/routes/main.routes.js`:
 
 ```javascript
 import express from "express";
-import statusCodes from "http-status-codes";
+import { StatusCodes } from "http-status-codes";
 
 const router = express.Router();
 
 // Health check endpoint
 router.get("/ping", (req, res) => {
-  res.status(statusCodes.OK).json({ status: "up" });
+  res.status(StatusCodes.OK).json({ status: "up" });
 });
 
 export default router;
@@ -34,28 +36,28 @@ Buat file `src/routes/user.routes.js`:
 
 ```javascript
 import express from "express";
-import statusCodes from "http-status-codes";
+import { StatusCodes } from "http-status-codes";
 
 const router = express.Router();
 
-// Placeholder endpoints
+// Placeholder endpoint
 router.post("/", (req, res) => {
-  res.status(statusCodes.CREATED).json({
+  res.status(StatusCodes.CREATED).json({
     status: "success",
     message: "User created",
   });
 });
 
 router.get("/all", (req, res) => {
-  res.status(statusCodes.OK).json({
+  res.status(StatusCodes.OK).json({
     status: "success",
     users: [],
   });
 });
 
 router.get("/:id", (req, res) => {
-  const id = req.params.id;
-  res.status(statusCodes.OK).json({
+  const { id } = req.params;
+  res.status(StatusCodes.OK).json({
     status: "success",
     user: { id },
   });
@@ -68,33 +70,38 @@ export default router;
 
 Update file `src/server.js`:
 
-```javascript
+```diff lang="js"
 import express from "express";
-import statusCodes from "http-status-codes";
+import { StatusCodes } from "http-status-codes";
 import mainRoutes from "./routes/main.routes.js";
 import userRoutes from "./routes/user.routes.js";
 
 const app = express();
 
-// Middleware
+// middleware parsing json
 app.use(express.json());
 
-// API Versioning dengan /v1
-app.use("/v1", mainRoutes);
+// API versioning /v1
+app.use("/v1/", mainRoutes);
 app.use("/v1/user", userRoutes);
 
-// Error handling untuk 404
+- // Endpoint sederhana
+- app.get("/", (req, res) => {
+-   res.send("Hello API!");
+- });
+
+// Error handling 404 not found
 app.use((req, res) => {
-  res.status(statusCodes.NOT_FOUND).json({
-    status: "error",
+  res.status(StatusCodes.NOT_FOUND).json({
+    status: "Error",
     message: "Endpoint not found",
   });
 });
 
-// Start server
-const PORT = process.env.PORT || 3000;
+// running server
+const PORT = 3000;
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Server running at port ${PORT}`);
 });
 ```
 
@@ -176,7 +183,7 @@ app.use("/v2/user", userRoutesV2);
 
 ### Express Router
 
-Express Router adalah mini-app yang hanya handle routing, memungkinkan modularisasi routes.
+**Express Router** adalah mini-app yang hanya handle routing, memungkinkan modularisasi routes.
 
 ### Problem: Magic Numbers
 
@@ -201,11 +208,11 @@ Menggunakan constants lebih readable dan maintainable:
 
 ```javascript
 // ✅ GOOD - Menggunakan constants
-import statusCodes from "http-status-codes";
+import { StatusCodes } from "http-status-codes";
 
-res.status(statusCodes.OK).send("OK"); // 200
-res.status(statusCodes.CREATED).send("Created"); // 201
-res.status(statusCodes.NOT_FOUND).send("Not Found"); // 404
+res.status(StatusCodes.OK).send("OK"); // 200
+res.status(StatusCodes.CREATED).send("Created"); // 201
+res.status(StatusCodes.NOT_FOUND).send("Not Found"); // 404
 ```
 
 ### Common HTTP Status Codes
@@ -236,7 +243,7 @@ app.post("/user", (req, res) => {
 });
 ```
 
-**Catatan:** Tanpa middleware ini, `req.body` akan `undefined`.
+<Aside>Tanpa middleware ini, `req.body` akan `undefined`.</Aside>
 
 ### Route Parameters
 
@@ -252,7 +259,7 @@ router.get("/:id", (req, res) => {
 
 ### Middleware Execution Order
 
-Order middleware sangat penting:
+**Order middleware sangat penting**:
 
 ```javascript
 // 1. Body parser (first)
@@ -276,6 +283,6 @@ Berguna untuk monitoring apakah API masih running. Automation tools bisa ping AP
 
 ### Kenapa Butuh Testing Tools?
 
-## Browser hanya bisa test HTTP GET secara langsung. Untuk method lain (POST, PUT, DELETE), kita butuh tools khusus seperti Insomnia atau Postman.
+Browser hanya bisa test HTTP GET secara langsung. Untuk method lain (POST, PUT, DELETE), kita butuh tools khusus seperti **Insomnia** atau **Postman**.
 
 **Next Step:** Sesi 3 akan membahas Layered Architecture dengan DAO Pattern dan Service Layer untuk implementasi business logic yang proper.

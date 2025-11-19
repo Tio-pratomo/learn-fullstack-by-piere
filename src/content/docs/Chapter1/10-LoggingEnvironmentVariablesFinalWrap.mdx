@@ -1,5 +1,5 @@
 ---
-title : "Logging, Environment Variables & Final Wrap-Up"
+title: "Logging, Environment Variables & Final Wrap-Up"
 ---
 
 ## Praktik: Yang Harus Dikerjakan
@@ -40,7 +40,6 @@ RATE_LIMIT_MAX_REQUESTS=100
 API_VERSION=v1
 ```
 
-
 ### Langkah 2: Setup Pino Logger (Production-Ready)
 
 Install Pino untuk structured logging:
@@ -53,33 +52,35 @@ Buat file `src/config/logger.js`:
 
 ```javascript
 // src/config/logger.js
-import pino from 'pino';
+import pino from "pino";
 
-const isDevelopment = process.env.NODE_ENV === 'development';
+const isDevelopment = process.env.NODE_ENV === "development";
 
 // Logger configuration
 const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
-  
+  level: process.env.LOG_LEVEL || "info",
+
   // Pretty print untuk development
-  transport: isDevelopment ? {
-    target: 'pino-pretty',
-    options: {
-      colorize: true,
-      translateTime: 'SYS:standard',
-      ignore: 'pid,hostname'
-    }
-  } : undefined,
-  
+  transport: isDevelopment
+    ? {
+        target: "pino-pretty",
+        options: {
+          colorize: true,
+          translateTime: "SYS:standard",
+          ignore: "pid,hostname",
+        },
+      }
+    : undefined,
+
   // Base fields untuk semua logs
   base: {
     env: process.env.NODE_ENV,
-    version: process.env.API_VERSION || 'v1'
+    version: process.env.API_VERSION || "v1",
   },
-  
+
   // Timestamp format
   timestamp: pino.stdTimeFunctions.isoTime,
-  
+
   // Serializers untuk format consistent
   serializers: {
     req: (req) => ({
@@ -87,18 +88,17 @@ const logger = pino({
       method: req.method,
       url: req.url,
       query: req.query,
-      params: req.params
+      params: req.params,
     }),
     res: (res) => ({
-      statusCode: res.statusCode
+      statusCode: res.statusCode,
     }),
-    err: pino.stdSerializers.err
-  }
+    err: pino.stdSerializers.err,
+  },
 });
 
 export default logger;
 ```
-
 
 ### Langkah 3: Create HTTP Logger Middleware
 
@@ -106,7 +106,7 @@ Buat file `src/middleware/httpLogger.js`:
 
 ```javascript
 // src/middleware/httpLogger.js
-import logger from '../config/logger.js';
+import logger from "../config/logger.js";
 
 // Request ID generator
 let requestId = 0;
@@ -116,36 +116,36 @@ const generateRequestId = () => `req-${Date.now()}-${++requestId}`;
 export const httpLogger = (req, res, next) => {
   // Generate unique request ID
   req.id = generateRequestId();
-  
+
   // Start time untuk measuring response time
   const startTime = Date.now();
-  
+
   // Log incoming request
   logger.info({
     req,
-    msg: 'Incoming request'
+    msg: "Incoming request",
   });
-  
+
   // Capture original end function
   const originalEnd = res.end;
-  
+
   // Override end function untuk log response
-  res.end = function(...args) {
+  res.end = function (...args) {
     // Calculate response time
     const responseTime = Date.now() - startTime;
-    
+
     // Log response
     logger.info({
       req,
       res,
       responseTime,
-      msg: 'Request completed'
+      msg: "Request completed",
     });
-    
+
     // Call original end
     originalEnd.apply(this, args);
   };
-  
+
   next();
 };
 
@@ -154,13 +154,12 @@ export const errorLogger = (err, req, res, next) => {
   logger.error({
     req,
     err,
-    msg: 'Request error'
+    msg: "Request error",
   });
-  
+
   next(err);
 };
 ```
-
 
 ### Langkah 4: Update Server dengan Environment Variables \& Logger
 
@@ -168,15 +167,15 @@ Update `src/server.js`:
 
 ```javascript
 // src/server.js
-import 'dotenv/config';  // Load environment variables
-import express from 'express';
-import helmet from 'helmet';
-import mainRoutes from './routes/main.routes.js';
-import userRoutes from './routes/user.routes.js';
-import { generalLimiter } from './middleware/rateLimiter.js';
-import { compressionMiddleware } from './middleware/compression.js';
-import { httpLogger, errorLogger } from './middleware/httpLogger.js';
-import logger from './config/logger.js';
+import "dotenv/config"; // Load environment variables
+import express from "express";
+import helmet from "helmet";
+import mainRoutes from "./routes/main.routes.js";
+import userRoutes from "./routes/user.routes.js";
+import { generalLimiter } from "./middleware/rateLimiter.js";
+import { compressionMiddleware } from "./middleware/compression.js";
+import { httpLogger, errorLogger } from "./middleware/httpLogger.js";
+import logger from "./config/logger.js";
 
 const app = express();
 
@@ -201,10 +200,10 @@ app.use(`/${process.env.API_VERSION}/user`, userRoutes);
 
 // 7. 404 handler
 app.use((req, res) => {
-  logger.warn({ req, msg: 'Endpoint not found' });
+  logger.warn({ req, msg: "Endpoint not found" });
   res.status(404).json({
-    status: 'error',
-    message: 'Endpoint not found'
+    status: "error",
+    message: "Endpoint not found",
   });
 });
 
@@ -214,8 +213,8 @@ app.use(errorLogger);
 // 9. Error handler
 app.use((err, req, res, next) => {
   res.status(err.status || 500).json({
-    status: 'error',
-    message: err.message || 'Internal Server Error'
+    status: "error",
+    message: err.message || "Internal Server Error",
   });
 });
 
@@ -225,13 +224,12 @@ app.listen(PORT, () => {
   logger.info({
     port: PORT,
     env: process.env.NODE_ENV,
-    msg: 'Server started successfully'
+    msg: "Server started successfully",
   });
 });
 
 export default app;
 ```
-
 
 ### Langkah 5: Setup Git Version Control
 
@@ -287,7 +285,6 @@ git add .
 git commit -m "Initial commit: Node.js REST API with Express"
 ```
 
-
 ### Langkah 6: Create Production Scripts
 
 Update `package.json`:
@@ -334,7 +331,6 @@ Update `package.json`:
 }
 ```
 
-
 ### Langkah 7: Create Complete Documentation
 
 Update `README.md`:
@@ -363,14 +359,14 @@ Production-ready REST API menggunakan Node.js, Express, dan layered architecture
 - npm atau yarn
 
 ## 🛠️ Installation
-
 ```
-
 
 # Clone repository
 
+```bash
 git clone <repository-url>
 cd nodejs-rest-api
+```
 
 # Install dependencies
 
@@ -392,12 +388,12 @@ npm run dev
 
 ```
 
-NODE_ENV=development        \# Environment (development/production)
-PORT=3000                   \# Server port
-LOG_LEVEL=info             \# Log level (trace/debug/info/warn/error)
+NODE_ENV=development \# Environment (development/production)
+PORT=3000 \# Server port
+LOG_LEVEL=info \# Log level (trace/debug/info/warn/error)
 RATE_LIMIT_WINDOW_MS=900000 \# Rate limit window (15 minutes)
 RATE_LIMIT_MAX_REQUESTS=100 \# Max requests per window
-API_VERSION=v1             \# API version
+API_VERSION=v1 \# API version
 
 ```
 
@@ -413,11 +409,11 @@ GET /v1/ping
 ### User Management
 ```
 
-POST   /v1/user          - Create new user
-GET    /v1/user/all      - Get all users
-GET    /v1/user/:id      - Get user by ID
-PUT    /v1/user/:id      - Update user
-DELETE /v1/user/:id      - Delete user
+POST /v1/user - Create new user
+GET /v1/user/all - Get all users
+GET /v1/user/:id - Get user by ID
+PUT /v1/user/:id - Update user
+DELETE /v1/user/:id - Delete user
 
 ```
 
@@ -427,35 +423,35 @@ DELETE /v1/user/:id      - Delete user
 
 src/
 ├── config/
-│   └── logger.js           \# Pino logger configuration
+│ └── logger.js \# Pino logger configuration
 ├── controllers/
-│   └── user.controller.js  \# HTTP request/response handlers
+│ └── user.controller.js \# HTTP request/response handlers
 ├── middleware/
-│   ├── compression.js      \# Response compression
-│   ├── httpLogger.js       \# HTTP request logging
-│   └── rateLimiter.js      \# Rate limiting configs
+│ ├── compression.js \# Response compression
+│ ├── httpLogger.js \# HTTP request logging
+│ └── rateLimiter.js \# Rate limiting configs
 ├── models/
-│   ├── persistence/
-│   │   └── user.data.js   \# In-memory data storage
-│   └── user.dao.js        \# Data access layer
+│ ├── persistence/
+│ │ └── user.data.js \# In-memory data storage
+│ └── user.dao.js \# Data access layer
 ├── routes/
-│   ├── main.routes.js     \# Main routes
-│   └── user.routes.js     \# User routes
+│ ├── main.routes.js \# Main routes
+│ └── user.routes.js \# User routes
 ├── schemas/
-│   └── user.schemas.js    \# Yup validation schemas
+│ └── user.schemas.js \# Yup validation schemas
 ├── services/
-│   └── user.service.js    \# Business logic
-└── server.js              \# Application entry point
+│ └── user.service.js \# Business logic
+└── server.js \# Application entry point
 
-```
+````
 
 ## 🧪 Testing
 
 ### Manual Testing dengan cURL
 
 **Create User:**
-```
 
+```curl
 curl -X POST http://localhost:3000/v1/user \
 -H "Content-Type: application/json" \
 -d '{
@@ -464,10 +460,10 @@ curl -X POST http://localhost:3000/v1/user \
 "city": "Jakarta",
 "country": "Indonesia"
 }'
-
-```
+````
 
 **Get All Users:**
+
 ```
 
 curl http://localhost:3000/v1/user/all
@@ -475,6 +471,7 @@ curl http://localhost:3000/v1/user/all
 ```
 
 **Get User by ID:**
+
 ```
 
 curl http://localhost:3000/v1/user/1
@@ -482,6 +479,7 @@ curl http://localhost:3000/v1/user/1
 ```
 
 **Update User:**
+
 ```
 
 curl -X PUT http://localhost:3000/v1/user/1 \
@@ -494,6 +492,7 @@ curl -X PUT http://localhost:3000/v1/user/1 \
 ```
 
 **Delete User:**
+
 ```
 
 curl -X DELETE http://localhost:3000/v1/user/1
@@ -503,6 +502,7 @@ curl -X DELETE http://localhost:3000/v1/user/1
 ## 🏗️ Architecture
 
 ### Request Flow
+
 ```
 
 Client Request
@@ -544,6 +544,7 @@ Response to Client
 ## 📊 Logging
 
 Menggunakan Pino untuk structured logging dengan features:
+
 - Request ID tracking
 - Response time measurement
 - Log levels (trace, debug, info, warn, error)
@@ -579,12 +580,14 @@ npm run serve
 ## 🔄 Next Steps
 
 ### Immediate Improvements
+
 1. Database integration (PostgreSQL/MongoDB)
 2. Authentication & Authorization (JWT)
 3. Unit & Integration tests
 4. API documentation (Swagger)
 
 ### Advanced Features
+
 1. Caching dengan Redis
 2. File upload handling
 3. Email notifications
@@ -598,7 +601,8 @@ MIT
 ## 👤 Author
 
 Your Name - [your.email@example.com](mailto:your.email@example.com)
-```
+
+````
 
 
 ### Langkah 8: Final Testing Checklist
@@ -639,10 +643,9 @@ curl -X POST http://localhost:3000/v1/user \
 
 # 5. Test rate limiting
 for i in {1..15}; do curl http://localhost:3000/v1/user/all; done
-```
+````
 
-
-***
+---
 
 ## Materi: Pengetahuan \& Konsep
 
@@ -662,16 +665,15 @@ Structured logging menggunakan JSON format untuk logs yang mudah di-parse dan an
 
 ```javascript
 // ❌ Unstructured logging
-console.log('User created with ID 123');
+console.log("User created with ID 123");
 
 // ✅ Structured logging
 logger.info({
-  action: 'user_created',
+  action: "user_created",
   userId: 123,
-  timestamp: Date.now()
+  timestamp: Date.now(),
 });
 ```
-
 
 ### Log Levels Hierarchy
 
@@ -687,12 +689,12 @@ Standard log levels dari highest ke lowest priority:
 **Usage Guidelines:**
 
 ```javascript
-logger.fatal('Database connection failed');  // App can't continue
-logger.error('Failed to process payment');   // Feature error
-logger.warn('API response slow');            // Potential issue
-logger.info('User logged in');               // Normal operation
-logger.debug('Query parameters: {...}');     // Development info
-logger.trace('Function entry/exit');         // Granular debugging
+logger.fatal("Database connection failed"); // App can't continue
+logger.error("Failed to process payment"); // Feature error
+logger.warn("API response slow"); // Potential issue
+logger.info("User logged in"); // Normal operation
+logger.debug("Query parameters: {...}"); // Development info
+logger.trace("Function entry/exit"); // Granular debugging
 ```
 
 **Environment-Based Levels:**
@@ -701,17 +703,15 @@ logger.trace('Function entry/exit');         // Granular debugging
 - **Staging**: `info`
 - **Production**: `warn` atau `error`
 
-
 ### Pino vs Winston vs Console
 
 **Performance Comparison:**
 
-
-| Logger | Performance | Features | Size |
-| :-- | :-- | :-- | :-- |
-| **Console** | Baseline | Basic | Built-in |
-| **Winston** | 2-3x slower | Rich features | Large |
-| **Pino** | 5-10x faster | Fast \& efficient | Medium |
+| Logger      | Performance  | Features          | Size     |
+| :---------- | :----------- | :---------------- | :------- |
+| **Console** | Baseline     | Basic             | Built-in |
+| **Winston** | 2-3x slower  | Rich features     | Large    |
+| **Pino**    | 5-10x faster | Fast \& efficient | Medium   |
 
 **Pino Advantages:**
 
@@ -720,7 +720,6 @@ logger.trace('Function entry/exit');         // Granular debugging
 - Built-in serializers
 - Child loggers
 - Transports system
-
 
 ### Request ID Tracking
 
@@ -733,12 +732,12 @@ req.id = `req-${Date.now()}-${++requestId}`;
 // Include in all related logs
 logger.info({
   req: { id: req.id },
-  msg: 'Processing payment'
+  msg: "Processing payment",
 });
 
 logger.info({
   req: { id: req.id },
-  msg: 'Payment completed'
+  msg: "Payment completed",
 });
 
 // Easy to grep logs:
@@ -752,7 +751,6 @@ logger.info({
 - Correlate distributed operations
 - Performance analysis per request
 
-
 ### Sensitive Data Protection
 
 **Never log sensitive information**:
@@ -761,19 +759,19 @@ logger.info({
 // ❌ BAD - Exposes sensitive data
 logger.info({
   user: {
-    email: 'user@example.com',
-    password: 'secret123',
-    creditCard: '1234-5678-9012-3456'
-  }
+    email: "user@example.com",
+    password: "secret123",
+    creditCard: "1234-5678-9012-3456",
+  },
 });
 
 // ✅ GOOD - Sanitized logging
 logger.info({
   user: {
     id: user.id,
-    email: maskEmail(user.email),  // u***@example.com
-    action: 'login'
-  }
+    email: maskEmail(user.email), // u***@example.com
+    action: "login",
+  },
 });
 ```
 
@@ -785,7 +783,6 @@ logger.info({
 - Personal identifiable information (PII)
 - Session tokens
 - Private keys
-
 
 ### Environment Variables Best Practices
 
@@ -821,7 +818,6 @@ RATE_LIMIT_MAX_REQUESTS=100
 # SMTP_PORT=587
 ```
 
-
 ### Git Best Practices
 
 **Commit Messages:**
@@ -855,7 +851,6 @@ feature/payment-integration
 hotfix/security-patch
 ```
 
-
 ### Production Deployment Checklist
 
 **Pre-Deployment:**
@@ -885,26 +880,25 @@ hotfix/security-patch
 - ✅ Test critical endpoints
 - ✅ Update documentation
 
-
 ### Monitoring \& Observability
 
 **Key Metrics to Monitor:**
 
 1. **Application Metrics**
-    - Request rate (requests/second)
-    - Response time (p50, p95, p99)
-    - Error rate (%)
-    - Success rate (%)
+   - Request rate (requests/second)
+   - Response time (p50, p95, p99)
+   - Error rate (%)
+   - Success rate (%)
 2. **Infrastructure Metrics**
-    - CPU usage
-    - Memory usage
-    - Disk I/O
-    - Network bandwidth
+   - CPU usage
+   - Memory usage
+   - Disk I/O
+   - Network bandwidth
 3. **Business Metrics**
-    - Active users
-    - API usage per endpoint
-    - Feature adoption
-    - Conversion rates
+   - Active users
+   - API usage per endpoint
+   - Feature adoption
+   - Conversion rates
 
 **Tools:**
 
@@ -912,7 +906,6 @@ hotfix/security-patch
 - **Monitoring**: Prometheus, Grafana, New Relic
 - **APM**: AppSignal, Datadog APM, New Relic
 - **Error Tracking**: Sentry, Rollbar, Bugsnag
-
 
 ### Performance Optimization
 
@@ -940,42 +933,44 @@ hotfix/security-patch
 - Optimize loops
 - Profile dengan Node.js profiler
 
-
 ### Security Hardening
 
 **Additional Security Measures:**
 
 ```javascript
 // 1. CORS Configuration
-import cors from 'cors';
-app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS?.split(','),
-  credentials: true
-}));
+import cors from "cors";
+app.use(
+  cors({
+    origin: process.env.ALLOWED_ORIGINS?.split(","),
+    credentials: true,
+  })
+);
 
 // 2. Additional Helmet Options
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"]
-    }
-  },
-  hsts: {
-    maxAge: 31536000,
-    includeSubDomains: true,
-    preload: true
-  }
-}));
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+      },
+    },
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+  })
+);
 
 // 3. Request Size Limiting
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: "10kb" }));
 
 // 4. Sanitize Input
-import mongoSanitize from 'express-mongo-sanitize';
+import mongoSanitize from "express-mongo-sanitize";
 app.use(mongoSanitize());
 ```
-
 
 ### Complete Technology Stack
 
@@ -1009,7 +1004,6 @@ app.use(mongoSanitize());
 - Redis - Caching
 - Swagger - API docs
 
-
 ### Ringkasan Lengkap Sesi 1-10
 
 **Sesi 1-2:** Foundation
@@ -1040,7 +1034,6 @@ app.use(mongoSanitize());
 - Environment configuration
 - Git version control
 - Complete documentation
-
 
 ### Final Notes
 
@@ -1078,7 +1071,7 @@ app.use(mongoSanitize());
 7. **Docker** - Containerization
 8. **Kubernetes** - Orchestration
 
-***
+---
 
 **🎉 Selamat!** Anda telah menyelesaikan pembelajaran lengkap pembuatan REST API dengan Node.js dan Express. API yang Anda buat sudah memiliki fondasi yang solid dan siap untuk dikembangkan menjadi production application yang scalable dan maintainable. Terus berlatih dan explore advanced topics untuk meningkatkan skills Anda!
 \
