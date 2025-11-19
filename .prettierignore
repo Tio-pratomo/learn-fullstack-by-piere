@@ -1,0 +1,17 @@
+# .prettierignore
+# Ignore build artifacts
+build
+dist
+coverage
+
+# Ignore node modules (sudah diabaikan default)
+node_modules
+
+# Ignore file-file tertentu
+*.min.js
+*.min.css
+
+
+# Ignore folder tertentu
+public
+temp

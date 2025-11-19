@@ -1,0 +1,260 @@
+---
+title: "Setup Project & Arsitektur Dasar"
+---
+
+## Praktik: Yang Harus Dikerjakan (Setup)
+
+### Langkah 1: Persiapan Awal
+
+Pastikan Node.js dan npm sudah terinstal di komputer kamu.
+
+```bash
+# Opsional: Konfigurasi Git
+git config --global user.name "Nama Kamu"
+git config --global user.email "email@example.com"
+```
+
+### Langkah 2: Membuat Folder Project
+
+```bash
+mkdir api-simple
+cd api-simple
+```
+
+### Langkah 3: Inisialisasi npm
+
+```bash
+npm init -y
+```
+
+### Langkah 4: Konfigurasi ES6 Modules
+
+Buka file `package.json` yang baru dibuat, lalu tambahkan `"type": "module"`:
+
+```json
+{
+  "name": "api-simple",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
+```
+
+### Langkah 5: Install Dependencies
+
+```bash
+# Install Express
+npm install express
+
+# Install Nodemon sebagai dev dependency
+npm install --save-dev nodemon
+```
+
+### Langkah 6: Setup Scripts di package.json
+
+Edit kembali `package.json`, ubah bagian `scripts`:
+
+```json
+{
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js"
+  }
+}
+```
+
+### Langkah 7: Buat Struktur Folder
+
+Buat folder-folder berikut di dalam project:
+
+```bash
+mkdir src
+mkdir src/models
+mkdir src/models/persistence
+mkdir src/services
+mkdir src/routes
+mkdir src/controllers
+mkdir src/schemas
+mkdir src/config
+```
+
+### Langkah 8: Buat File .gitignore
+
+Buat file `.gitignore` di root project:
+
+```
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Build output
+dist/
+build/
+
+# Optional npm cache
+.npm
+
+# Optional eslint cache
+.eslintcache
+```
+
+### Langkah 9: Buat File Server Sederhana
+
+Buat file `src/server.js`:
+
+```javascript
+import express from "express";
+
+const app = express();
+
+// Middleware untuk parsing JSON
+app.use(express.json());
+
+// Endpoint sederhana
+app.get("/", (req, res) => {
+  res.send("Hello API!");
+});
+
+// Jalankan server
+const PORT = 3000;
+app.listen(PORT, () => {
+  console.log(`Server berjalan di http://localhost:${PORT}`);
+});
+```
+
+### Langkah 10: Jalankan Server
+
+```bash
+npm run dev
+```
+
+Output yang diharapkan:
+
+```
+[nodemon] starting `node src/server.js`
+Server berjalan di http://localhost:3000
+```
+
+Buka browser dan akses `http://localhost:3000`, kamu akan melihat "Hello API!".
+
+---
+
+## Materi: Pengetahuan & Konsep
+
+### Mengapa ES6 Modules?
+
+Property `"type": "module"` di `package.json` memungkinkan kita menggunakan sintaks `import/export` modern alih-alih `require()` yang lama.
+
+**ES6 Module Syntax (Modern - Direkomendasikan):**
+
+```javascript
+// Import
+import express from "express";
+import statusCodes from "http-status-codes";
+
+// Export
+export const addUser = () => {};
+export default router;
+```
+
+**CommonJS Syntax (Legacy):**
+
+```javascript
+// Require
+const express = require("express");
+
+// Export
+module.exports = router;
+```
+
+### Keuntungan Nodemon
+
+Nodemon adalah tool yang memantau perubahan file dan otomatis restart server:
+
+- **Tanpa Nodemon**: Ubah kode → stop server → restart server (memakan waktu)
+- **Dengan Nodemon**: Ubah kode → server restart otomatis (hemat waktu)
+
+### Penjelasan Struktur Folder
+
+Struktur folder yang terorganisir sangat penting untuk maintainability:
+
+- **models/**: Berisi model data dan Data Access Object (DAO)
+- **models/persistence/**: Berisi data storage (fake database atau real database connection)
+- **services/**: Berisi business logic aplikasi
+- **routes/**: Berisi definisi endpoint API
+- **controllers/**: Berisi request/response handling logic
+- **schemas/**: Berisi validation schemas (Yup, Joi)
+- **config/**: Konfigurasi aplikasi (database, environment variables)
+- **server.js**: Entry point aplikasi
+
+### Naming Conventions
+
+File naming dengan suffix memudahkan identifikasi:
+
+```
+user.service.js - untuk service layer
+user.model.js - untuk model
+user.dao.js - untuk data access object
+user.routes.js - untuk routing
+user.controller.js - untuk controller
+user.schemas.js - untuk validation schemas
+user.data.js - untuk data storage
+```
+
+Gunakan **plural** untuk folder seperti `models`, `services`, `routes`, `controllers`, `schemas`.
+
+Gunakan **singular** untuk folder seperti `config`, `test`.
+
+### Path Resolution
+
+Untuk local files, gunakan relative path dengan `./` atau `../`:
+
+```javascript
+// NPM module - tidak perlu path
+import express from "express";
+import statusCodes from "http-status-codes";
+
+// Local file - butuh relative path
+import userService from "./services/user.service.js";
+import userRoutes from "./routes/user.routes.js";
+```
+
+**Perbedaan:**
+
+- NPM packages: Tidak perlu mention path, JavaScript otomatis tahu dari `node_modules`
+- Local files: Harus mention relative path (`./` atau `../`)
+
+### Install Babel (Opsional)
+
+Babel **tidak wajib** jika menggunakan Node.js modern dengan ES Module. Gunakan Babel hanya jika:
+
+- Ingin menggunakan fitur JavaScript terbaru yang belum didukung Node.js
+- Perlu kompatibilitas dengan Node.js versi lama
+- Ingin menyamakan style penulisan antara backend dan frontend---
+
+---
+
+**Next Step:** Sesi 2 akan membahas REST API fundamentals, Express Router, API versioning, dan HTTP Status Codes.

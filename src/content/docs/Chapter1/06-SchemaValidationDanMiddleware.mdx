@@ -1,0 +1,643 @@
+---
+title: "Schema Validation & Middleware"
+---
+
+## Praktik: Yang Harus Dikerjakan
+
+### Langkah 1: Install Dependencies
+
+Install **yup** dan **express-yup-middleware**:
+
+```bash
+npm install yup express-yup-middleware
+```
+
+**Package yang diinstall:**
+
+- `yup` - Core validation library
+- `express-yup-middleware` - Middleware untuk integrasi dengan Express routes
+
+### Langkah 2: Buat File Schema Validation
+
+Buat folder `src/schemas/` dan file `user.schemas.js`:
+
+```javascript
+// src/schemas/user.schemas.js
+import * as yup from "yup";
+
+// Konstanta untuk validasi length
+const MIN_LENGTH = {
+  name: 2,
+  city: 1,
+  country: 2,
+};
+
+const MAX_LENGTH = {
+  name: 20,
+  city: 30,
+  country: 30,
+  email: 100,
+};
+
+// Schema untuk menambah user
+export const addUser = {
+  body: {
+    name: yup.string().required().min(MIN_LENGTH.name).max(MAX_LENGTH.name),
+    email: yup.string().email().required().max(MAX_LENGTH.email),
+    city: yup.string().min(MIN_LENGTH.city).max(MAX_LENGTH.city),
+    country: yup.string().min(MIN_LENGTH.country).max(MAX_LENGTH.country),
+  },
+};
+
+// Schema untuk update user
+export const updateUser = {
+  params: yup.object({
+    id: yup.number().required(),
+  }),
+  body: {
+    name: yup.string().min(MIN_LENGTH.name).max(MAX_LENGTH.name),
+    email: yup.string().email().max(MAX_LENGTH.email),
+    city: yup.string().min(MIN_LENGTH.city).max(MAX_LENGTH.city),
+    country: yup.string().min(MIN_LENGTH.country).max(MAX_LENGTH.country),
+  },
+};
+
+// Schema untuk get user by ID
+export const getUser = {
+  params: yup.object({
+    id: yup.number().required(),
+  }),
+};
+
+// Schema untuk remove user
+export const removeUser = {
+  params: yup.object({
+    id: yup.number().required(),
+  }),
+};
+```
+
+### Langkah 3: Update Routes dengan Validation Middleware
+
+Update file `src/routes/user.routes.js`:
+
+```javascript
+// src/routes/user.routes.js
+import express from "express";
+import { expressYupMiddleware } from "express-yup-middleware";
+import statusCodes from "http-status-codes";
+import * as userSchema from "../schemas/user.schemas.js";
+import userService from "../services/user.service.js";
+
+const router = express.Router();
+
+// CREATE - POST /v1/user (dengan validation)
+router.post(
+  "/",
+  expressYupMiddleware({
+    schemaValidator: userSchema.addUser,
+    expectedStatusCode: statusCodes.BAD_REQUEST,
+  }),
+  (req, res) => {
+    const { name, email, city, country, gender } = req.body;
+
+    const addedUser = userService.addUser({
+      name,
+      email,
+      city,
+      country,
+      gender,
+    });
+
+    return res.status(statusCodes.CREATED).json({
+      status: "success",
+      user: addedUser,
+    });
+  }
+);
+
+// READ ALL - GET /v1/user/all (tanpa validation)
+router.get("/all", (req, res) => {
+  const users = userService.getAllUsers();
+
+  if (!users.length) {
+    return res.status(statusCodes.NOT_FOUND).json({
+      status: "failure",
+      message: "No users found",
+    });
+  }
+
+  return res.status(statusCodes.OK).json({
+    status: "success",
+    users,
+  });
+});
+
+// READ ONE - GET /v1/user/:id (dengan validation)
+router.get(
+  "/:id",
+  expressYupMiddleware({
+    schemaValidator: userSchema.getUser,
+  }),
+  (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const user = userService.getUser(id);
+
+    if (!user) {
+      return res.status(statusCodes.NOT_FOUND).json({
+        status: "failure",
+        message: `User with ID ${id} is not found`,
+      });
+    }
+
+    return res.status(statusCodes.OK).json({
+      status: "success",
+      user,
+    });
+  }
+);
+
+// UPDATE - PUT /v1/user/:id (dengan validation)
+router.put(
+  "/:id",
+  expressYupMiddleware({
+    schemaValidator: userSchema.updateUser,
+    expectedStatusCode: statusCodes.BAD_REQUEST,
+  }),
+  (req, res) => {
+    const id = parseInt(req.params.id, 10);
+
+    const updatedUser = userService.updateUser(id, req.body);
+
+    if (!updatedUser) {
+      return res.status(statusCodes.NOT_FOUND).json({
+        status: "failure",
+        message: `User with ID ${id} is not found`,
+      });
+    }
+
+    return res.status(statusCodes.OK).json({
+      status: "success",
+      updatedUser,
+    });
+  }
+);
+
+// DELETE - DELETE /v1/user/:id (dengan validation)
+router.delete(
+  "/:id",
+  expressYupMiddleware({
+    schemaValidator: userSchema.removeUser,
+  }),
+  (req, res) => {
+    const id = parseInt(req.params.id, 10);
+
+    const user = userService.getUser(id);
+
+    if (!user) {
+      return res.status(statusCodes.NOT_FOUND).json({
+        status: "failure",
+        message: `User with ID ${id} hasn't been found`,
+      });
+    }
+
+    userService.removeUser(id);
+
+    return res.status(statusCodes.OK).json({
+      status: "success",
+      message: `User with ID ${id} has been deleted`,
+    });
+  }
+);
+
+export default router;
+```
+
+### Langkah 4: Testing Validation
+
+**Test Valid Request:**
+
+```
+Method: POST
+URL: http://localhost:3000/v1/user
+Body:
+{
+  "name": "John",
+  "email": "john@email.com",
+  "city": "Adelaide",
+  "country": "Australia"
+}
+
+Expected Response: 201 Created
+{
+  "status": "success",
+  "user": { ... }
+}
+```
+
+**Test Invalid Email:**
+
+```
+Method: POST
+URL: http://localhost:3000/v1/user
+Body:
+{
+  "name": "John",
+  "email": "invalid-email",
+  "city": "Adelaide",
+  "country": "Australia"
+}
+
+Expected Response: 400 Bad Request
+{
+  "errors": [
+    {
+      "path": "body.email",
+      "message": "email must be a valid email"
+    }
+  ]
+}
+```
+
+**Test Name Too Short:**
+
+```
+Method: POST
+URL: http://localhost:3000/v1/user
+Body:
+{
+  "name": "J",
+  "email": "john@email.com",
+  "city": "Adelaide",
+  "country": "Australia"
+}
+
+Expected Response: 400 Bad Request
+{
+  "errors": [
+    {
+      "path": "body.name",
+      "message": "name must be at least 2 characters"
+    }
+  ]
+}
+```
+
+**Test Invalid ID Parameter:**
+
+```
+Method: GET
+URL: http://localhost:3000/v1/user/abc
+
+Expected Response: 400 Bad Request
+{
+  "errors": [
+    {
+      "path": "params.id",
+      "message": "id must be a number"
+    }
+  ]
+}
+```
+
+---
+
+## Materi: Pengetahuan \& Konsep
+
+### Pilihan Validation Libraries
+
+Ada beberapa library populer untuk validasi di Node.js:
+
+**1. Yup (Recommended)**
+
+- Schema-based validation
+- Chainable API yang clean
+- Support untuk nested objects
+- Built-in validators (email, url, min, max, dll)
+
+**2. Joi**
+
+- Mirip dengan Yup
+- Sangat populer dan mature
+- Feature-rich
+
+**3. express-validator**
+
+- Function-based validation (bukan schema)
+- Menggunakan `check()` functions
+- Syntax berbeda dengan Yup/Joi
+
+**Mengapa Yup?** Schema-based validation lebih readable dan maintainable dibanding function-based validation.
+
+### Yup Validation Rules
+
+**String Validators:**
+
+```javascript
+yup
+  .string() // Tipe data string
+  .required() // Field wajib diisi
+  .min(2) // Minimal 2 karakter
+  .max(20) // Maksimal 20 karakter
+  .email() // Format email valid
+  .url() // Format URL valid
+  .matches(/regex/); // Custom regex pattern
+```
+
+**Number Validators:**
+
+```javascript
+yup
+  .number() // Tipe data number
+  .required() // Field wajib diisi
+  .min(0) // Minimal value
+  .max(100) // Maksimal value
+  .integer() // Harus integer
+  .positive(); // Harus positive number
+```
+
+**Other Types:**
+
+```javascript
+yup.boolean(); // Boolean type
+yup.date(); // Date type
+yup.array(); // Array type
+yup.object(); // Object type
+```
+
+### Schema Structure untuk Express
+
+Schema validation di express-yup-middleware menggunakan structure spesifik:
+
+```javascript
+export const schemaName = {
+  body: {
+    // Validasi request body
+    field1: yup.string().required(),
+    field2: yup.email(),
+  },
+  params: yup.object({
+    // Validasi route parameters
+    id: yup.number().required(),
+  }),
+  query: {
+    // Validasi query strings
+    page: yup.number(),
+    limit: yup.number(),
+  },
+};
+```
+
+**Property yang tersedia:**
+
+- `body` - Request body (POST, PUT, PATCH)
+- `params` - Route parameters (/:id)
+- `query` - Query strings (?page=1\&limit=10)
+- `headers` - Request headers
+
+### Middleware Execution Order
+
+**Urutan middleware sangat penting:** Validation middleware harus dipanggil **sebelum** handler function:
+
+```javascript
+router.post(
+  "/",
+  // 1. Validation middleware (FIRST)
+  expressYupMiddleware({
+    schemaValidator: userSchema.addUser,
+  }),
+  // 2. Handler function (AFTER validation passed)
+  (req, res) => {
+    // Data sudah valid di sini
+  }
+);
+```
+
+**Mengapa harus urutan ini?**
+
+- Validation dilakukan sebelum processing data
+- Jika validation gagal, handler tidak dipanggil
+- Lebih efficient dan secure
+
+### expressYupMiddleware Configuration
+
+```javascript
+expressYupMiddleware({
+  schemaValidator: userSchema.addUser, // Required: Schema object
+  expectedStatusCode: statusCodes.BAD_REQUEST, // Optional: Custom status code
+});
+```
+
+**Options:**
+
+- `schemaValidator`: Schema validation object (required)
+- `expectedStatusCode`: HTTP status code untuk validation error (default: 400)
+- `propertiesToValidate`: Specify properties to validate (optional)
+
+### Validation Response Format
+
+Ketika validation gagal, express-yup-middleware return format berikut:
+
+```javascript
+{
+  "errors": [
+    {
+      "path": "body.email",
+      "message": "email must be a valid email"
+    },
+    {
+      "path": "body.name",
+      "message": "name is a required field"
+    }
+  ]
+}
+```
+
+**Properties:**
+
+- `path`: Lokasi field yang error (body.field, params.id, dll)
+- `message`: Error message yang descriptive
+
+### Constants untuk Validation Rules
+
+Gunakan constants untuk validation limits agar mudah maintain:
+
+```javascript
+const MIN_LENGTH = {
+  name: 2,
+  city: 1,
+  country: 2,
+};
+
+const MAX_LENGTH = {
+  name: 20,
+  city: 30,
+  country: 30,
+  email: 100,
+};
+
+// Gunakan di schema
+name: yup.string().min(MIN_LENGTH.name).max(MAX_LENGTH.name);
+```
+
+**Keuntungan:**
+
+- Centralized configuration
+- Mudah diubah
+- Consistent across schemas
+- Readability lebih baik
+
+### JavaScript Const dengan Objects (Important)
+
+**Catatan Penting:** Dalam JavaScript, `const` untuk object hanya membuat reference constant, bukan property-nya:
+
+```javascript
+// Object properties BISA diubah
+const MIN_LENGTH = {
+  name: 2,
+  city: 1,
+};
+
+MIN_LENGTH.name = 5; // ✅ VALID - Property bisa diubah
+MIN_LENGTH = {}; // ❌ ERROR - Tidak bisa reassign object
+
+// Const primitive TIDAK bisa diubah
+const NAME_MIN = 2;
+NAME_MIN = 5; // ❌ ERROR - Tidak bisa diubah
+```
+
+**Jika ingin immutable object:**
+
+```javascript
+const MIN_LENGTH = Object.freeze({
+  name: 2,
+  city: 1,
+});
+
+MIN_LENGTH.name = 5; // Silent fail (tidak berpengaruh)
+```
+
+Atau gunakan TypeScript dengan `readonly` atau `enum` untuk type safety.
+
+### Validation untuk Different Operations
+
+**CREATE (POST):**
+
+- Semua required fields harus ada
+- Validasi format (email, dll)
+- Validasi length
+
+```javascript
+export const addUser = {
+  body: {
+    name: yup.string().required().min(2).max(20),
+    email: yup.string().email().required(),
+  },
+};
+```
+
+**UPDATE (PUT/PATCH):**
+
+- Fields optional (partial update)
+- Validate params (ID)
+- Validate body (fields yang dikirim)
+
+```javascript
+export const updateUser = {
+  params: yup.object({
+    id: yup.number().required(),
+  }),
+  body: {
+    name: yup.string().min(2).max(20), // Not required
+    email: yup.string().email(), // Not required
+  },
+};
+```
+
+**GET/DELETE by ID:**
+
+- Validate ID parameter only
+
+```javascript
+export const getUser = {
+  params: yup.object({
+    id: yup.number().required(),
+  }),
+};
+```
+
+### Named Exports untuk Schemas
+
+Gunakan named exports untuk multiple schemas:
+
+```javascript
+// ✅ GOOD - Named exports
+export const addUser = { ... };
+export const updateUser = { ... };
+export const getUser = { ... };
+
+// Import dengan destructuring
+import * as userSchema from '../schemas/user.schemas.js';
+
+// Usage
+userSchema.addUser
+userSchema.updateUser
+```
+
+**Keuntungan:**
+
+- Dapat import semua schemas sekaligus
+- Clear namespace (`userSchema.addUser`)
+- Flexible imports
+
+### Testing Validation Checklist
+
+**Scenarios yang harus ditest:**
+
+**Required Fields:**
+
+- ✅ Semua required fields ada → Success
+- ✅ Missing required field → 400 Bad Request
+
+**Email Validation:**
+
+- ✅ Valid email format → Success
+- ✅ Invalid email format → 400 Bad Request
+
+**Length Validation:**
+
+- ✅ Within min/max range → Success
+- ✅ Too short → 400 Bad Request
+- ✅ Too long → 400 Bad Request
+
+**Type Validation:**
+
+- ✅ Correct type (number, string) → Success
+- ✅ Wrong type → 400 Bad Request
+
+**Parameter Validation:**
+
+- ✅ Valid ID parameter → Success
+- ✅ Invalid ID (non-number) → 400 Bad Request
+
+### Ringkasan
+
+**Key Concepts:**
+
+1. **Schema-based Validation**: Yup untuk validation yang clean dan maintainable
+2. **Middleware Order**: Validation sebelum handler function
+3. **Constants**: Centralized validation rules
+4. **Named Exports**: Multiple schemas dalam satu file
+5. **Response Format**: Consistent error messages dengan path dan message
+
+**Best Practices:**
+
+- Validate semua user inputs
+- Use constants untuk validation limits
+- Test all validation scenarios
+- Provide clear error messages
+- Separate validation schemas dari business logic
+
+---
+
+**Next Step:** Sesi 7 akan membahas Controller Pattern untuk memisahkan request/response handling dari routes, membuat code lebih organized dan maintainable.

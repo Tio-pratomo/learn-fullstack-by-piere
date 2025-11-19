@@ -1,0 +1,673 @@
+---
+title: "Rate Limiting, Compression & Production Middleware"
+---
+
+## Praktik: Yang Harus Dikerjakan
+
+### Langkah 1: Install Dependencies
+
+Install packages yang diperlukan:
+
+```bash
+npm install express-rate-limit compression morgan
+```
+
+**Package yang diinstall:**
+
+- `express-rate-limit` - Rate limiting middleware
+- `compression` - Response compression untuk performance
+- `morgan` - HTTP request logger
+
+
+### Langkah 2: Setup Rate Limiting
+
+Buat file `src/middleware/rateLimiter.js`:
+
+```javascript
+// src/middleware/rateLimiter.js
+import rateLimit from 'express-rate-limit';
+
+// General rate limiter untuk semua requests
+export const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,  // 15 minutes
+  max: 100,                   // Limit 100 requests per IP per 15 minutes
+  standardHeaders: true,      // Return rate limit info in `RateLimit-*` headers
+  legacyHeaders: false,       // Disable `X-RateLimit-*` headers
+  message: {
+    status: 'error',
+    message: 'Too many requests, please try again later.'
+  }
+});
+
+// Strict limiter untuk sensitive operations (login, register, dll)
+export const strictLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,  // 15 minutes
+  max: 5,                     // Limit 5 requests per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Too many attempts, please try again after 15 minutes.'
+  }
+});
+
+// Create limiter untuk write operations
+export const createLimiter = rateLimit({
+  windowMs: 60 * 1000,       // 1 minute
+  max: 10,                   // Limit 10 POST requests per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Too many create requests, please slow down.'
+  }
+});
+```
+
+
+### Langkah 3: Setup Compression Middleware
+
+Buat file `src/middleware/compression.js`:
+
+```javascript
+// src/middleware/compression.js
+import compression from 'compression';
+
+// Compression middleware dengan custom filter
+export const compressionMiddleware = compression({
+  // Filter function untuk menentukan apakah response perlu di-compress
+  filter: (req, res) => {
+    // Jangan compress jika ada header 'x-no-compression'
+    if (req.headers['x-no-compression']) {
+      return false;
+    }
+    
+    // Gunakan default compression filter
+    return compression.filter(req, res);
+  },
+  
+  // Level compression (0-9, default: 6)
+  // Higher = better compression tapi lebih lambat
+  level: 6,
+  
+  // Minimum threshold untuk compression (1kb)
+  threshold: 1024
+});
+```
+
+
+### Langkah 4: Setup HTTP Request Logger
+
+Buat file `src/middleware/logger.js`:
+
+```javascript
+// src/middleware/logger.js
+import morgan from 'morgan';
+
+// Custom token untuk morgan
+morgan.token('body', (req) => JSON.stringify(req.body));
+
+// Development logger - verbose output
+export const devLogger = morgan('dev');
+
+// Production logger - structured logs
+export const prodLogger = morgan(
+  ':method :url :status :res[content-length] - :response-time ms'
+);
+
+// Combined logger dengan request body
+export const detailedLogger = morgan(
+  ':method :url :status :res[content-length] - :response-time ms - :body'
+);
+```
+
+
+### Langkah 5: Update Server dengan Middleware
+
+Update file `src/server.js`:
+
+```javascript
+// src/server.js
+import express from 'express';
+import helmet from 'helmet';
+import mainRoutes from './routes/main.routes.js';
+import userRoutes from './routes/user.routes.js';
+import { generalLimiter } from './middleware/rateLimiter.js';
+import { compressionMiddleware } from './middleware/compression.js';
+import { devLogger } from './middleware/logger.js';
+
+const app = express();
+
+// 1. Security - harus paling atas
+app.use(helmet());
+
+// 2. Compression - untuk performance
+app.use(compressionMiddleware);
+
+// 3. Logging - untuk monitoring
+app.use(devLogger);
+
+// 4. Body parser
+app.use(express.json());
+
+// 5. Rate limiting - sebelum routes
+app.use(generalLimiter);
+
+// 6. Routes
+app.use('/v1', mainRoutes);
+app.use('/v1/user', userRoutes);
+
+// 7. 404 handler
+app.use((req, res) => {
+  res.status(404).json({
+    status: 'error',
+    message: 'Endpoint not found'
+  });
+});
+
+// 8. Error handler
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(err.status || 500).json({
+    status: 'error',
+    message: err.message || 'Internal Server Error'
+  });
+});
+
+// Start server
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
+
+export default app;
+```
+
+
+### Langkah 6: Apply Rate Limiter ke Specific Routes
+
+Update file `src/routes/user.routes.js`:
+
+```javascript
+// src/routes/user.routes.js
+import express from 'express';
+import { expressYupMiddleware } from 'express-yup-middleware';
+import * as userSchema from '../schemas/user.schemas.js';
+import userController from '../controllers/user.controller.js';
+import { createLimiter } from '../middleware/rateLimiter.js';
+
+const router = express.Router();
+
+// CREATE - dengan create limiter
+router.post(
+  '/',
+  createLimiter,  // Rate limiter untuk POST operations
+  expressYupMiddleware({ schemaValidator: userSchema.addUser }),
+  userController.addUser
+);
+
+// READ ALL
+router.get('/all', userController.getAllUsers);
+
+// READ ONE
+router.get(
+  '/:id',
+  expressYupMiddleware({ schemaValidator: userSchema.getUser }),
+  userController.getUser
+);
+
+// UPDATE - dengan create limiter
+router.put(
+  '/:id',
+  createLimiter,  // Rate limiter untuk PUT operations
+  expressYupMiddleware({ schemaValidator: userSchema.updateUser }),
+  userController.updateUser
+);
+
+// DELETE - dengan create limiter
+router.delete(
+  '/:id',
+  createLimiter,  // Rate limiter untuk DELETE operations
+  expressYupMiddleware({ schemaValidator: userSchema.removeUser }),
+  userController.removeUser
+);
+
+export default router;
+```
+
+
+### Langkah 7: Testing Rate Limiting
+
+Test rate limiting dengan rapid requests:
+
+```bash
+# Test dengan curl (Linux/Mac)
+for i in {1..20}; do curl http://localhost:3000/v1/user/all; done
+
+# Setelah limit tercapai, akan menerima 429 response:
+# {
+#   "status": "error",
+#   "message": "Too many requests, please try again later."
+# }
+```
+
+**Di Insomnia/Postman:**
+
+1. Buat request ke `POST /v1/user`
+2. Send request sebanyak 15 kali dalam 1 menit
+3. Request ke-11 akan mendapat 429 Too Many Requests
+
+### Langkah 8: Verify Compression
+
+Test compression dengan curl:
+
+```bash
+# Request dengan Accept-Encoding header
+curl -H "Accept-Encoding: gzip" http://localhost:3000/v1/user/all -v
+
+# Check response headers:
+# Content-Encoding: gzip  (artinya response di-compress)
+```
+
+
+***
+
+## Materi: Pengetahuan \& Konsep
+
+### Rate Limiting Fundamentals
+
+Rate limiting adalah teknik untuk membatasi jumlah requests yang bisa dilakukan user dalam time window tertentu.
+
+**Mengapa Rate Limiting Penting:**
+
+1. **Prevent Abuse**: Mencegah DDoS attacks dan automated bots
+2. **Fair Usage**: Memastikan resources tersedia untuk semua users
+3. **Cost Control**: Mengontrol infrastructure costs
+4. **API Stability**: Menjaga performance dan availability
+5. **Security**: Protect dari brute force attacks
+
+### Rate Limiting Configuration
+
+**Key Options:**
+
+```javascript
+rateLimit({
+  windowMs: 15 * 60 * 1000,  // Time window (15 minutes)
+  max: 100,                   // Max requests per window
+  standardHeaders: true,      // Include standard headers
+  legacyHeaders: false,       // Disable legacy headers
+  message: 'Custom error',    // Error message
+  statusCode: 429,            // HTTP status code
+  handler: (req, res) => {    // Custom handler
+    res.status(429).json({...});
+  }
+})
+```
+
+**Parameters:**
+
+- `windowMs`: Duration dalam milliseconds untuk time window
+- `max`: Maximum number of requests allowed dalam window
+- `standardHeaders`: Enable `RateLimit-*` headers (RFC draft)
+- `legacyHeaders`: Enable legacy `X-RateLimit-*` headers
+- `message`: Custom error message/object
+
+
+### Rate Limiting Strategies
+
+**1. General Rate Limiting (App-Level)**
+
+Apply ke semua requests:
+
+```javascript
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,  // 15 minutes
+  max: 100                    // 100 requests per 15 min
+});
+
+app.use(generalLimiter);
+```
+
+**Use Case:** Basic protection untuk semua endpoints
+
+**2. Strict Rate Limiting (Auth Operations)**
+
+Ketat untuk sensitive operations:
+
+```javascript
+const strictLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,  // 15 minutes
+  max: 5                      // Only 5 attempts
+});
+
+router.post('/login', strictLimiter, authController.login);
+```
+
+**Use Case:** Login, register, password reset
+
+**3. Operation-Specific Rate Limiting**
+
+Different limits untuk different operations:
+
+```javascript
+const readLimiter = rateLimit({
+  windowMs: 60 * 1000,  // 1 minute
+  max: 60               // 60 reads per minute
+});
+
+const writeLimiter = rateLimit({
+  windowMs: 60 * 1000,  // 1 minute
+  max: 10               // 10 writes per minute
+});
+```
+
+**Use Case:** Different limits untuk GET vs POST/PUT/DELETE
+
+### Rate Limit Headers
+
+Rate limiting middleware menambahkan informational headers:
+
+**Standard Headers (RFC Draft):**
+
+```
+RateLimit-Limit: 100
+RateLimit-Remaining: 95
+RateLimit-Reset: 1638360000
+```
+
+**Legacy Headers (Deprecated):**
+
+```
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 95
+X-RateLimit-Reset: 1638360000
+```
+
+**Response saat Limit Tercapai:**
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 900
+RateLimit-Reset: 1638360900
+
+{
+  "status": "error",
+  "message": "Too many requests, please try again later."
+}
+```
+
+
+### Compression Middleware
+
+Compression middleware menggunakan gzip untuk compress HTTP responses, meningkatkan performance.
+
+**Benefits:**
+
+1. **Reduced Bandwidth**: Response size bisa berkurang 70-90%
+2. **Faster Load Times**: Smaller payloads = faster transfers
+3. **Cost Savings**: Reduced bandwidth usage
+4. **Better UX**: Faster response times untuk users
+
+**How It Works:**
+
+```
+Client Request
+    ↓
+Client sends: Accept-Encoding: gzip, deflate
+    ↓
+Server (Compression Middleware)
+    ↓
+Compress response body dengan gzip
+    ↓
+Server sends: Content-Encoding: gzip
+    ↓
+Client receives & decompresses
+```
+
+
+### Compression Configuration
+
+```javascript
+compression({
+  // Filter function
+  filter: (req, res) => {
+    if (req.headers['x-no-compression']) {
+      return false;
+    }
+    return compression.filter(req, res);
+  },
+  
+  // Compression level (0-9)
+  level: 6,  // Default: 6, Balance speed vs compression
+  
+  // Minimum size untuk compress (bytes)
+  threshold: 1024  // Default: 1kb
+})
+```
+
+**Compression Levels:**
+
+- **0**: No compression (fastest)
+- **1-3**: Fast, lower compression
+- **4-6**: Balanced (recommended)
+- **7-9**: Best compression, slower
+
+
+### HTTP Request Logging dengan Morgan
+
+Morgan adalah HTTP request logger middleware untuk Express.
+
+**Predefined Formats:**
+
+```javascript
+// 'combined' - Apache combined log format
+// :remote-addr - :remote-user [:date] ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"
+
+// 'common' - Apache common log format
+// :remote-addr - :remote-user [:date] ":method :url HTTP/:http-version" :status :res[content-length]
+
+// 'dev' - Concise output colored by response status
+// :method :url :status :response-time ms - :res[content-length]
+
+// 'short' - Shorter than default
+// :remote-addr :remote-user :method :url HTTP/:http-version :status :res[content-length] - :response-time ms
+
+// 'tiny' - Minimal output
+// :method :url :status :res[content-length] - :response-time ms
+```
+
+**Usage:**
+
+```javascript
+import morgan from 'morgan';
+
+// Development
+app.use(morgan('dev'));
+// Output: GET /v1/user/all 200 4.123 ms
+
+// Production
+app.use(morgan('combined'));
+// Output: ::1 - - [18/Nov/2025:01:11:25 +0000] "GET /v1/user/all HTTP/1.1" 200 156
+```
+
+
+### Custom Morgan Tokens
+
+Buat custom tokens untuk logging specific data:
+
+```javascript
+// Token untuk request body
+morgan.token('body', (req) => JSON.stringify(req.body));
+
+// Token untuk user ID (jika ada authentication)
+morgan.token('user', (req) => req.user?.id || 'anonymous');
+
+// Custom format dengan tokens
+app.use(morgan(':method :url :status :user :body'));
+```
+
+
+### Middleware Execution Order
+
+**Critical Order untuk Production:**
+
+```javascript
+app.use(helmet());              // 1. Security headers
+app.use(compression());         // 2. Compress responses
+app.use(morgan('dev'));         // 3. Log requests
+app.use(express.json());        // 4. Parse body
+app.use(generalLimiter);        // 5. Rate limiting
+app.use('/api', routes);        // 6. Application routes
+app.use(errorHandler);          // 7. Error handling
+```
+
+**Mengapa order ini:**
+
+1. **Helmet first**: Security headers apply ke semua responses
+2. **Compression early**: Compress sebelum send responses
+3. **Logging early**: Log all requests termasuk yang di-rate limit
+4. **Body parser**: Parse sebelum routes need data
+5. **Rate limiting**: Block excess requests sebelum processing
+6. **Routes**: Handle business logic
+7. **Error handler last**: Catch all errors
+
+### Environment-Based Configuration
+
+Different configuration untuk development vs production:
+
+```javascript
+// src/config/middleware.js
+const isDevelopment = process.env.NODE_ENV === 'development';
+
+export const rateLimitConfig = {
+  windowMs: isDevelopment ? 60 * 1000 : 15 * 60 * 1000,
+  max: isDevelopment ? 1000 : 100
+};
+
+export const compressionConfig = {
+  level: isDevelopment ? 1 : 6  // Faster in dev
+};
+
+export const loggerFormat = isDevelopment ? 'dev' : 'combined';
+```
+
+
+### Testing Rate Limiting
+
+**Manual Testing:**
+
+```bash
+# Bash script untuk testing
+#!/bin/bash
+for i in {1..20}
+do
+   echo "Request $i"
+   curl http://localhost:3000/v1/user/all
+   sleep 0.1
+done
+```
+
+**Expected Behavior:**
+
+- Requests 1-100: Success (200 OK)
+- Request 101+: Rate limited (429 Too Many Requests)
+- After 15 minutes: Counter resets
+
+**Check Rate Limit Headers:**
+
+```bash
+curl -i http://localhost:3000/v1/user/all
+
+# Response headers:
+# RateLimit-Limit: 100
+# RateLimit-Remaining: 99
+# RateLimit-Reset: 1700304900
+```
+
+
+### Performance Impact
+
+**Rate Limiting:**
+
+- **Overhead**: Minimal (~1-2ms per request)
+- **Memory**: Small (stores IP → count mapping)
+- **Scalability**: Use Redis store untuk distributed systems
+
+**Compression:**
+
+- **CPU Trade-off**: Uses CPU untuk compress
+- **Network Win**: 70-90% bandwidth reduction
+- **Overall**: Faster for most scenarios
+
+**Logging:**
+
+- **Overhead**: Minimal (~0.5ms)
+- **I/O**: Disk writes bisa slow di high traffic
+- **Solution**: Use async logging atau external service
+
+
+### Advanced: Redis Store untuk Rate Limiting
+
+Untuk production dengan multiple servers:
+
+```javascript
+import rateLimit from 'express-rate-limit';
+import RedisStore from 'rate-limit-redis';
+import Redis from 'ioredis';
+
+const redisClient = new Redis({
+  host: 'localhost',
+  port: 6379
+});
+
+const limiter = rateLimit({
+  store: new RedisStore({
+    client: redisClient,
+    prefix: 'rl:'
+  }),
+  windowMs: 15 * 60 * 1000,
+  max: 100
+});
+```
+
+**Benefits:**
+
+- Shared state across multiple server instances
+- Persistent rate limit data
+- Better for load-balanced environments
+
+
+### Ringkasan
+
+**Key Concepts:**
+
+1. **Rate Limiting**: Protect API dari abuse dengan request limits
+2. **Compression**: Reduce bandwidth dengan gzip compression
+3. **Logging**: Monitor requests dengan morgan
+4. **Middleware Order**: Critical untuk proper functionality
+5. **Environment-Based Config**: Different settings untuk dev vs prod
+
+**Best Practices:**
+
+1. Use general limiter untuk all endpoints
+2. Use strict limiter untuk sensitive operations
+3. Enable compression untuk production
+4. Log requests untuk monitoring dan debugging
+5. Order middleware properly
+6. Use Redis store untuk distributed systems
+7. Configure based on environment
+
+**Production Checklist:**
+
+- ✅ Rate limiting enabled
+- ✅ Compression enabled
+- ✅ Logging configured
+- ✅ Proper middleware order
+- ✅ Environment-based configuration
+- ✅ Error handling
+- ✅ Security headers (Helmet)
+
+***
+
+**Next Step:** Sesi 10 (final) akan membahas Git Version Control, Environment Variables dengan dotenv, Final Testing, dan Deployment Considerations untuk membuat API benar-benar production-ready!
+

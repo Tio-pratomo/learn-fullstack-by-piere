@@ -1,0 +1,281 @@
+---
+title: "REST API Fundamentals"
+---
+
+## Praktik: Yang Harus Dikerjakan
+
+### Langkah 1: Install http-status-codes Package
+
+```bash
+npm install http-status-codes
+```
+
+### Langkah 2: Buat File Main Routes
+
+Buat file `src/routes/main.routes.js`:
+
+```javascript
+import express from "express";
+import statusCodes from "http-status-codes";
+
+const router = express.Router();
+
+// Health check endpoint
+router.get("/ping", (req, res) => {
+  res.status(statusCodes.OK).json({ status: "up" });
+});
+
+export default router;
+```
+
+### Langkah 3: Buat File User Routes
+
+Buat file `src/routes/user.routes.js`:
+
+```javascript
+import express from "express";
+import statusCodes from "http-status-codes";
+
+const router = express.Router();
+
+// Placeholder endpoints
+router.post("/", (req, res) => {
+  res.status(statusCodes.CREATED).json({
+    status: "success",
+    message: "User created",
+  });
+});
+
+router.get("/all", (req, res) => {
+  res.status(statusCodes.OK).json({
+    status: "success",
+    users: [],
+  });
+});
+
+router.get("/:id", (req, res) => {
+  const id = req.params.id;
+  res.status(statusCodes.OK).json({
+    status: "success",
+    user: { id },
+  });
+});
+
+export default router;
+```
+
+### Langkah 4: Update File Server dengan API Versioning
+
+Update file `src/server.js`:
+
+```javascript
+import express from "express";
+import statusCodes from "http-status-codes";
+import mainRoutes from "./routes/main.routes.js";
+import userRoutes from "./routes/user.routes.js";
+
+const app = express();
+
+// Middleware
+app.use(express.json());
+
+// API Versioning dengan /v1
+app.use("/v1", mainRoutes);
+app.use("/v1/user", userRoutes);
+
+// Error handling untuk 404
+app.use((req, res) => {
+  res.status(statusCodes.NOT_FOUND).json({
+    status: "error",
+    message: "Endpoint not found",
+  });
+});
+
+// Start server
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
+```
+
+### Langkah 5: Testing dengan Insomnia/Postman
+
+Install Insomnia atau Postman, lalu test endpoint berikut:
+
+**Test 1: Health Check**
+
+```
+Method: GET
+URL: http://localhost:3000/v1/ping
+Expected Response: { "status": "up" }
+Status: 200 OK
+```
+
+**Test 2: Create User (Placeholder)**
+
+```
+Method: POST
+URL: http://localhost:3000/v1/user
+Body (JSON):
+{
+  "name": "John Doe",
+  "email": "john@example.com"
+}
+Expected Response:
+{
+  "status": "success",
+  "message": "User created"
+}
+Status: 201 Created
+```
+
+**Test 3: Get All Users**
+
+```
+Method: GET
+URL: http://localhost:3000/v1/user/all
+Expected Response: { "status": "success", "users": [] }
+Status: 200 OK
+```
+
+**Test 4: Get Single User**
+
+```
+Method: GET
+URL: http://localhost:3000/v1/user/123
+Expected Response: { "status": "success", "user": { "id": "123" } }
+Status: 200 OK
+```
+
+---
+
+## Materi: Pengetahuan & Konsep
+
+### Mengapa API Versioning Penting?
+
+API versioning sangat penting untuk backward compatibility ketika melakukan perubahan breaking changes.
+
+**Keuntungan API Versioning:**
+
+1. **Backward Compatibility**: Client lama tetap menggunakan `/v1`, client baru bisa menggunakan `/v2`
+2. **Breaking Changes**: Perubahan major bisa dilakukan tanpa mengganggu existing clients
+3. **Maintenance**: Bisa maintain multiple versions secara bersamaan
+4. **Migration Path**: Client punya waktu untuk migrate ke version baru
+
+**Contoh Evolution:**
+
+```javascript
+// Version 1 - Current
+app.use("/v1", mainRoutes);
+app.use("/v1/user", userRoutes);
+
+// Version 2 - New features (future)
+app.use("/v2", mainRoutesV2);
+app.use("/v2/user", userRoutesV2);
+```
+
+### Express Router
+
+Express Router adalah mini-app yang hanya handle routing, memungkinkan modularisasi routes.
+
+### Problem: Magic Numbers
+
+Magic numbers adalah angka yang ditulis langsung di kode tanpa penjelasan makna:
+
+```javascript
+// ❌ BAD - Magic numbers
+res.status(200).send("OK");
+res.status(201).send("Created");
+res.status(404).send("Not Found");
+```
+
+**Masalah Magic Numbers:**
+
+1. **Kurang jelas**: Pembaca harus hafal arti setiap status code
+2. **Sulit maintain**: Angka tersebar di banyak tempat
+3. **Rentan typo**: Mudah salah ketik (240 vs 204)
+
+### Solution: http-status-codes Package
+
+Menggunakan constants lebih readable dan maintainable:
+
+```javascript
+// ✅ GOOD - Menggunakan constants
+import statusCodes from "http-status-codes";
+
+res.status(statusCodes.OK).send("OK"); // 200
+res.status(statusCodes.CREATED).send("Created"); // 201
+res.status(statusCodes.NOT_FOUND).send("Not Found"); // 404
+```
+
+### Common HTTP Status Codes
+
+| Code | Constant                | Penggunaan                             |
+| :--- | :---------------------- | :------------------------------------- |
+| 200  | `OK`                    | Request berhasil (GET, PUT, DELETE)    |
+| 201  | `CREATED`               | Resource baru dibuat (POST)            |
+| 204  | `NO_CONTENT`            | Success tanpa response body            |
+| 400  | `BAD_REQUEST`           | Request tidak valid (validation error) |
+| 401  | `UNAUTHORIZED`          | Tidak ada authentication               |
+| 403  | `FORBIDDEN`             | Tidak ada permission                   |
+| 404  | `NOT_FOUND`             | Resource tidak ditemukan               |
+| 500  | `INTERNAL_SERVER_ERROR` | Server error                           |
+
+### Body Parser Middleware
+
+Express `express.json()` adalah body parser untuk parsing JSON payload:
+
+```javascript
+// Enable JSON body parsing
+app.use(express.json());
+
+// Sekarang bisa access req.body
+app.post("/user", (req, res) => {
+  const { name, email } = req.body;
+  console.log(name, email);
+});
+```
+
+**Catatan:** Tanpa middleware ini, `req.body` akan `undefined`.
+
+### Route Parameters
+
+Route parameters memungkinkan dynamic routing:
+
+```javascript
+// Define route dengan parameter
+router.get("/:id", (req, res) => {
+  const id = req.params.id; // Akses parameter dari URL
+  res.json({ userId: id });
+});
+```
+
+### Middleware Execution Order
+
+Order middleware sangat penting:
+
+```javascript
+// 1. Body parser (first)
+app.use(express.json());
+
+// 2. Routes
+app.use("/v1", mainRoutes);
+app.use("/v1/user", userRoutes);
+
+// 3. 404 handler (last)
+app.use((req, res) => {
+  res.status(statusCodes.NOT_FOUND).json({
+    message: "Not found",
+  });
+});
+```
+
+### Endpoint /ping
+
+Berguna untuk monitoring apakah API masih running. Automation tools bisa ping API setiap menit untuk health checking.
+
+### Kenapa Butuh Testing Tools?
+
+## Browser hanya bisa test HTTP GET secara langsung. Untuk method lain (POST, PUT, DELETE), kita butuh tools khusus seperti Insomnia atau Postman.
+
+**Next Step:** Sesi 3 akan membahas Layered Architecture dengan DAO Pattern dan Service Layer untuk implementasi business logic yang proper.
