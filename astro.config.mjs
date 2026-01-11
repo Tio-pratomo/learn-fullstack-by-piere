@@ -17,10 +17,12 @@ export default defineConfig({
       sidebar: [
         {
           label: "NodeJS",
+          collapsed: true,
           autogenerate: { directory: "Chapter1" },
         },
         {
           label: "React",
+          collapsed: true,
           autogenerate: { directory: "Chapter2" },
         },
       ],
