@@ -2,573 +2,198 @@
 title: "ES6+ Features & Best Practices"
 ---
 
-## Praktik: Yang Harus Dikerjakan
-
-Pada sesi ini, kita akan melihat dan memahami berbagai ES6+ features yang sudah kita gunakan di sesi-sesi sebelumnya. **Tidak ada file baru yang perlu dibuat**, tetapi kita akan review dan improve code yang sudah ada.
-
-### Langkah 1: Review Object Destructuring
-
-Lihat kembali file `src/routes/user.routes.js` pada endpoint POST:
-
-```javascript
-// ❌ Tanpa destructuring (verbose)
-router.post("/", (req, res) => {
-  const name = req.body.name;
-  const email = req.body.email;
-  const city = req.body.city;
-  const country = req.body.country;
-  const gender = req.body.gender;
-
-  // ... rest of code
-});
-
-// ✅ Dengan destructuring (clean)
-router.post("/", (req, res) => {
-  const { name, email, city, country, gender } = req.body;
-
-  // ... rest of code
-});
-```
-
-### Langkah 2: Review Spread Operator
-
-Lihat kembali file `src/models/user.dao.js`:
-
-```javascript
-// Menambahkan ID ke user details
-const newUser = {
-  id: users.length + 1,
-  ...details, // Spread operator
-};
-
-// Merge existing user dengan new details
-const updatedUser = {
-  ...existingUser,
-  ...newDetails,
-};
-```
-
-### Langkah 3: Review Template Literals
-
-Update error messages di `src/routes/user.routes.js` jika belum menggunakan template literals:
-
-```javascript
-// ❌ String concatenation (old way)
-message: "User with ID " + id + " is not found";
-
-// ✅ Template literal (modern)
-message: `User with ID ${id} is not found`;
-```
-
-### Langkah 4: Review Arrow Functions
-
-Lihat file `src/services/user.service.js`:
-
-```javascript
-// ✅ Implicit return (single expression)
-const getAllUsers = () => userDao.getAll();
-const getUser = (userId) => userDao.get(userId);
-const addUser = (details) => userDao.insert(details);
-const updateUser = (userId, details) => userDao.update(userId, details);
-const removeUser = (userId) => userDao.remove(userId);
-```
-
-### Langkah 5: Review Property Shorthand
-
-Di `src/routes/user.routes.js`:
-
-```javascript
-// ❌ Traditional
-res.json({
-  status: "success",
-  user: user,
-});
-
-// ✅ Shorthand (when variable name = property key)
-res.json({
-  status: "success",
-  user,
-});
-```
-
-### Langkah 6: Implementasi Guard Clause Pattern
-
-Update file `src/routes/user.routes.js` untuk menggunakan guard clause:
-
-```javascript
-// ❌ BAD - Nested if
-router.get("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const user = userService.getUser(id);
-
-  if (user) {
-    res.status(statusCodes.OK).json({
-      status: "success",
-      user,
-    });
-  } else {
-    res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} is not found`,
-    });
-  }
-});
-
-// ✅ GOOD - Guard clause (exit early)
-router.get("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const user = userService.getUser(id);
-
-  // Guard clause - exit early jika tidak ada user
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} is not found`,
-    });
-  }
-
-  // Logic untuk success case
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    user,
-  });
-});
-```
-
-### Langkah 7: Review Optional Chaining (Opsional)
-
-Di `src/models/user.dao.js`, pada function `update`:
-
-```javascript
-// Dengan optional chaining (Node.js v12+)
-users.map((user, index) => {
-  if (user.id === newDetails?.id) {
-    // Optional chaining
-    existingUser = user;
-    userIndex = index;
-  }
-});
-```
+Di Sesi ini, kita akan melakukan **Refactoring**. Kita tidak mengubah **_fitur_** aplikasi (fiturnya tetap sama: CRUD), tapi kita mengubah _cara penulisan kodenya_ agar lebih modern, ringkas, dan profesional menggunakan fitur ES6+ (Standar JavaScript Modern).
 
 ---
 
-## Materi: Pengetahuan \& Konsep
+## A. Materi: Pengetahuan & Konsep
 
-### Object Destructuring
+### 1. Destructuring Assignment (Membongkar Paket)
 
-Destructuring adalah fitur ES6 untuk extract values dari objects atau arrays dengan syntax yang concise.
-
-**Syntax Dasar:**
+Seringkali kita mengambil data dari object seperti ini:
 
 ```javascript
-// Object destructuring
-const { name, email, city } = req.body;
-
-// Equivalent to:
+// Cara Lama (Repot)
 const name = req.body.name;
 const email = req.body.email;
 const city = req.body.city;
 ```
 
-**Nested Destructuring:**
+Dengan **Destructuring**, kita bisa "membongkar" object `req.body` dan langsung mengambil isinya ke dalam variabel:
 
 ```javascript
-const user = {
-  id: 1,
-  profile: {
-    name: "John",
-    email: "john@email.com",
-  },
-};
-
-// Nested destructuring
-const {
-  profile: { name, email },
-} = user;
-console.log(name); // 'John'
-console.log(email); // 'john@email.com'
+// Cara Modern (ES6)
+const { name, email, city } = req.body;
 ```
 
-**Default Values:**
+Lebih ringkas, kan?
+
+### 2. Spread Operator `...` (Copy & Merge)
+
+Ini fitur sakti untuk manipulasi object. Simbolnya titik tiga `...`.
+Bayangkan kita mau update data user. Kita punya data lama (`existingUser`) dan data baru (`newDetails`). Kita mau menggabungkannya.
 
 ```javascript
-const { name = "Unknown", email } = req.body;
-// Jika name tidak ada di req.body, gunakan 'Unknown'
-```
-
-**Aliasing:**
-
-```javascript
-const { name: userName, email: userEmail } = req.body;
-console.log(userName); // Menggunakan alias
-```
-
-### Spread Operator (...)
-
-Spread operator digunakan untuk expand atau merge objects dan arrays.
-
-**Object Spreading:**
-
-```javascript
-const user = { id: 1, name: "John" };
-const details = { email: "john@email.com", city: "Sydney" };
-
-// Merge objects
-const fullUser = { ...user, ...details };
-// Result: { id: 1, name: 'John', email: 'john@email.com', city: 'Sydney' }
-
-// Override properties
+// Cara Modern
 const updatedUser = {
-  ...user,
-  name: "Jane", // Override name
-};
-// Result: { id: 1, name: 'Jane' }
-```
-
-**Array Spreading:**
-
-```javascript
-const arr1 = [1, 2, 3];
-const arr2 = [4, 5, 6];
-
-const combined = [...arr1, ...arr2];
-// Result: [1, 2, 3, 4, 5, 6]
-
-// Copy array
-const copy = [...arr1];
-```
-
-**Penggunaan dalam Functions:**
-
-```javascript
-const newUser = {
-  id: users.length + 1,
-  ...details, // Spread all properties from details
-  createdAt: new Date(), // Add new property
+  ...existingUser, // Salin semua properti user lama (id, name, dll)
+  ...newDetails, // Timpa dengan properti baru (misal: name berubah)
 };
 ```
 
-### Template Literals
+Jika ada properti yang sama, yang paling bawah (`newDetails`) yang akan menang. Ini sangat berguna di DAO layer.
 
-Template literals menggunakan backticks (\`) untuk string interpolation [file:8][file:1].
+### 3. Magic Numbers vs Constants
 
-**Basic Usage:**
+Di Sesi 4, kita menulis `res.status(200)` atau `res.status(404)`. Angka-angka ini disebut **Magic Numbers** (angka gaib yang tiba-tiba muncul).
+Best practice-nya adalah menggunakan **Konstanta** yang punya nama, supaya orang tahu itu angka apa.
 
-```javascript
-// ❌ Old way - string concatenation
-const message = "User with ID " + id + " is not found";
+Kita akan pakai library `http-status-codes`.
 
-// ✅ Modern way - template literal
-const message = `User with ID ${id} is not found`;
-```
-
-**Multi-line Strings:**
-
-```javascript
-const html = `
-  <div>
-    <h1>${title}</h1>
-    <p>${description}</p>
-  </div>
-`;
-```
-
-**Expressions in Template Literals:**
-
-```javascript
-const price = 100;
-const tax = 0.1;
-
-const message = `Total: $${price * (1 + tax)}`;
-// Result: 'Total: $110'
-```
-
-**Nested Template Literals:**
-
-```javascript
-const status = "active";
-const message = `User is ${status === "active" ? "currently online" : "offline"}`;
-```
-
-### Arrow Functions
-
-Arrow functions adalah syntax modern untuk mendefinisikan functions.
-
-**Syntax Variations:**
-
-```javascript
-// Traditional function
-function add(a, b) {
-  return a + b;
-}
-
-// Arrow function dengan explicit return
-const add = (a, b) => {
-  return a + b;
-};
-
-// Arrow function dengan implicit return
-const add = (a, b) => a + b;
-
-// Single parameter (tanpa parentheses)
-const double = (x) => x * 2;
-
-// No parameters
-const greet = () => "Hello!";
-```
-
-**Implicit Return:**
-
-Arrow function dengan single expression tidak perlu keyword `return` dan curly braces:
-
-```javascript
-// ✅ Implicit return (recommended untuk single expression)
-const getUser = (userId) => userDao.get(userId);
-const getAllUsers = () => userDao.getAll();
-
-// Explicit return (diperlukan untuk multi-line)
-const processUser = (userId) => {
-  const user = userDao.get(userId);
-  console.log(`Processing ${user.name}`);
-  return user;
-};
-```
-
-**Arrow Functions vs Traditional Functions:**
-
-| Feature              | Arrow Function        | Traditional Function |
-| :------------------- | :-------------------- | :------------------- |
-| **Syntax**           | `const fn = () => {}` | `function fn() {}`   |
-| **`this` binding**   | Lexical (inherited)   | Dynamic              |
-| **Implicit return**  | ✅ Yes                | ❌ No                |
-| **Constructor**      | ❌ Cannot be used     | ✅ Can be used       |
-| **arguments object** | ❌ No                 | ✅ Yes               |
-
-**Kapan Menggunakan Arrow Functions:**
-
-- Callback functions
-- Array methods (map, filter, reduce)
-- Single expression functions
-- Modern ES6+ projects
-
-### Property Shorthand
-
-Ketika variable name sama dengan property key, gunakan shorthand:
-
-```javascript
-const name = "John";
-const email = "john@email.com";
-
-// ❌ Traditional
-const user = {
-  name: name,
-  email: email,
-};
-
-// ✅ Shorthand
-const user = {
-  name,
-  email,
-};
-```
-
-**Method Shorthand:**
-
-```javascript
-// ❌ Old way
-const obj = {
-  greet: function () {
-    return "Hello";
-  },
-};
-
-// ✅ Modern way
-const obj = {
-  greet() {
-    return "Hello";
-  },
-};
-```
-
-### Optional Chaining (?.)
-
-Optional chaining adalah fitur modern (ES2020, Node.js v12+) untuk safely access nested properties.
-
-**Basic Usage:**
-
-```javascript
-// ❌ Tanpa optional chaining
-if (user && user.profile && user.profile.email) {
-  console.log(user.profile.email);
-}
-
-// ✅ Dengan optional chaining
-console.log(user?.profile?.email);
-```
-
-**Dengan Arrays:**
-
-```javascript
-const users = [{ name: 'John' }, { name: 'Jane' }];
-
-// Safe access
-const firstUserName = users?.?.name;
-```
-
-**Dengan Function Calls:**
-
-```javascript
-// Call function only if it exists
-const result = obj.someMethod?.();
-```
-
-**Mengapa Berguna:**
-
-- Mencegah `TypeError: Cannot read property of undefined`
-- Code lebih clean tanpa multiple null checks
-- Available sejak Node.js v12
-
-### Guard Clause Pattern
-
-Guard clause adalah pattern untuk exit function sesegera mungkin, meningkatkan readability.
-
-**Konsep:**
-
-```javascript
-// ❌ BAD - Nested if statements
-function updateUser(userId, details) {
-  const user = findUser(userId);
-  if (user) {
-    if (details.name) {
-      if (details.email) {
-        // Update logic here
-        return updatedUser;
-      }
-    }
-  }
-  return false;
-}
-
-// ✅ GOOD - Guard clauses (exit early)
-function updateUser(userId, details) {
-  const user = findUser(userId);
-  if (!user) return false;
-  if (!details.name) return false;
-  if (!details.email) return false;
-
-  // Update logic here
-  return updatedUser;
-}
-```
-
-**Keuntungan Guard Clause:**
-
-1. **Readability**: Lebih mudah dibaca, tidak nested
-2. **Early Exit**: Exit function segera jika kondisi tidak terpenuhi
-3. **Simplicity**: Logic lebih straightforward
-4. **Maintenance**: Lebih mudah maintain dan debug
-
-**Dalam Express Routes:**
-
-```javascript
-// ✅ GOOD - Guard clause pattern
-router.get("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const user = userService.getUser(id);
-
-  // Guard clause - exit early
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} is not found`,
-    });
-  }
-
-  // Success case
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    user,
-  });
-});
-```
-
-### parseInt untuk Type Casting
-
-`parseInt()` digunakan untuk convert string ke integer.
-
-**Syntax:**
-
-```javascript
-parseInt(string, radix);
-```
-
-- **Parameter 1**: String yang akan di-parse
-- **Parameter 2**: Radix (base) - gunakan `10` untuk decimal
-
-**Contoh:**
-
-```javascript
-const id = parseInt(req.params.id, 10);
-
-parseInt("123", 10); // 123
-parseInt("123.45", 10); // 123 (decimal ignored)
-parseInt("abc", 10); // NaN
-```
-
-**Mengapa Radix 10:**
-
-- Base-10 adalah decimal number system (0-9)
-- Tanpa radix, JavaScript bisa misinterpret (`'08'` bisa dianggap octal)
-- Best practice: always specify radix
-
-### Import Organization
-
-Pisahkan NPM packages dan local modules dengan blank line:
-
-```javascript
-// ✅ GOOD
-// NPM packages first
-import express from "express";
-import statusCodes from "http-status-codes";
-
-// Blank line
-// Local modules
-import userService from "../services/user.service.js";
-import userDao from "../models/user.dao.js";
-
-// ❌ BAD - Mixed imports
-import express from "express";
-import userService from "../services/user.service.js";
-import statusCodes from "http-status-codes";
-```
-
-**Urutan Import (Best Practice):**
-
-1. Built-in Node.js modules (fs, path, http)
-2. NPM packages (express, lodash, etc)
-3. Local modules (services, models, utils)
-4. Relative imports (./component, ../utils)
-
-### Ringkasan
-
-**ES6+ Features yang Digunakan:**
-
-1. **Destructuring**: Extract values dari objects/arrays
-2. **Spread Operator**: Merge dan copy objects/arrays
-3. **Template Literals**: String interpolation dengan backticks
-4. **Arrow Functions**: Modern function syntax
-5. **Property Shorthand**: Concise object literals
-6. **Optional Chaining**: Safe nested property access
-7. **Implicit Return**: Single expression arrow functions
-
-**Best Practices:**
-
-1. **Guard Clause**: Exit early untuk better readability
-2. **parseInt dengan Radix**: Always specify base-10
-3. **Import Organization**: Group dan separate imports
-4. **Consistent Style**: Gunakan arrow functions consistently
-5. **Template Literals**: Prefer over string concatenation
+- `200` -> `StatusCodes.OK`
+- `201` -> `StatusCodes.CREATED`
+- `404` -> `StatusCodes.NOT_FOUND`
 
 ---
 
-**Next Step:** Sesi 6 akan membahas Schema Validation dengan Yup untuk input validation yang proper dan secure.
+## B. Praktik: Refactoring Code
+
+Mari kita "bersih-bersih" kode yang sudah kita buat.
+
+### Langkah 1: Install Library Helper
+
+Kita install library kecil untuk kode status HTTP agar kita tidak perlu menghafal angka.
+
+```bash
+npm install http-status-codes
+```
+
+### Langkah 2: Refactoring DAO (Menggunakan Spread Operator)
+
+Kita akan merapikan cara kita melakukan _insert_ dan _update_ data di DAO.
+
+Buka `src/models/user.dao.js` dan update bagian `insert` dan `update`:
+
+```javascript wrap
+import users from "./persistence/user.data.js";
+
+// ... (getAll dan get TIDAK BERUBAH)
+
+// REFACTOR: Gunakan Spread Operator untuk insert
+const insert = (details) => {
+  const newUser = {
+    id: users.length + 1,
+    ...details, // <-- Spread Operator: Copy semua isi details ke sini
+  };
+  users.push(newUser);
+  return newUser;
+};
+
+// REFACTOR: Gunakan Spread Operator untuk update
+const update = (userId, newDetails) => {
+  let existingUser = null;
+  let userIndex = users.findIndex((user) => user.id === userId);
+
+  if (userIndex !== -1) {
+    existingUser = users[userIndex];
+
+    // Spread Operator sakti:
+    // 1. Buka kulit object existingUser (...)
+    // 2. Buka kulit object newDetails (...)
+    // 3. Gabungkan jadi object baru. NewDetails akan menimpa field yang sama.
+    const updatedUser = {
+      ...existingUser,
+      ...newDetails,
+    };
+
+    users.splice(userIndex, 1, updatedUser);
+    return updatedUser;
+  }
+
+  return null;
+};
+
+// ... (remove TIDAK BERUBAH)
+// ... (Export juga TIDAK BERUBAH)
+```
+
+### Langkah 3: Refactoring Routes (Destructuring & Status Codes)
+
+Ini bagian yang akan terlihat bedanya. Kita ubah `src/routes/user.routes.js`.
+
+```javascript wrap
+import express from "express";
+import { StatusCodes } from "http-status-codes"; // <-- Import Konstanta
+import userService from "../services/user.service.js";
+
+const router = express.Router();
+
+router.get("/", (req, res) => {
+  const users = userService.getAllUsers();
+  // Ganti 200 jadi StatusCodes.OK
+  res.status(StatusCodes.OK).json(users);
+});
+
+router.get("/:id", (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = userService.getUser(id);
+
+  if (user) {
+    res.status(StatusCodes.OK).json(user);
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
+    });
+  }
+});
+
+router.post("/", (req, res) => {
+  // REFACTOR: Destructuring (Opsional, tapi good practice untuk validasi manual)
+  // const { name, email, city, country } = req.body;
+  // Untuk saat ini kita lempar req.body langsung gapapa.
+
+  const body = req.body;
+  const newUser = userService.addUser(body);
+
+  // Ganti 201 jadi StatusCodes.CREATED
+  res.status(StatusCodes.CREATED).json({
+    message: "User created successfully",
+    data: newUser,
+  });
+});
+
+router.put("/:id", (req, res) => {
+  const id = parseInt(req.params.id);
+  const body = req.body;
+
+  const updatedUser = userService.updateUser(id, body);
+
+  if (updatedUser) {
+    res.status(StatusCodes.OK).json({
+      message: "User updated successfully",
+      data: updatedUser,
+    });
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
+    });
+  }
+});
+
+router.delete("/:id", (req, res) => {
+  const id = parseInt(req.params.id);
+  const success = userService.removeUser(id);
+
+  if (success) {
+    res.status(StatusCodes.OK).json({
+      message: `User dengan ID ${id} berhasil dihapus.`,
+    });
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
+    });
+  }
+});
+
+export default router;
+```

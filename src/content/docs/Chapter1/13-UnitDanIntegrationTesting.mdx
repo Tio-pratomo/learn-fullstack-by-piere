@@ -1,0 +1,212 @@
+---
+title: Unit & Integration Testing (Jest + Supertest)
+---
+
+Testing manual pakai Postman itu membosankan dan rawan **_human error_**. Bayangkan setiap kali Anda mengubah satu baris kode, Anda harus klik "Send" di 20 endpoint berbeda. 😫
+
+Di **Sesi 13**, kita akan melakukan **Automated Testing**. Kita akan menulis kode yang tugasnya mengetes kode lain. Kita akan menggunakan **Jest** (Testing Framework) dan **Supertest** (Library untuk nembak HTTP request ke Express tanpa perlu nyalain server beneran).
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Pyramid of Testing
+
+- **Unit Test:** Mengetes bagian terkecil (fungsi tunggal). Cepat dan murah.
+- **Integration Test:** Mengetes gabungan beberapa bagian (misal: Route -> Controller -> Service -> DB). Ini yang akan kita fokuskan hari ini.
+- **E2E (End-to-End) Test:** Mengetes alur full user dari browser. Mahal dan lambat.
+
+### 2. Mengapa Supertest?
+
+Biasanya kalau mau ngetes API, kita harus `npm run dev` dulu. Supertest bisa "meminjam" aplikasi Express kita (`app`), menjalankannya di memori, melakukan request, dan mengecek responnya, semua dalam hitungan milidetik.
+
+---
+
+## B. Persiapan Testing
+
+### Langkah 1: Install Library
+
+```bash
+npm install jest supertest cross-env --save-dev
+```
+
+- `jest`: Otak testingnya.
+- `supertest`: Tangan yang nembak API.
+- `cross-env`: Biar bisa set `NODE_ENV=test` di Windows/Mac/Linux dengan aman.
+
+### Langkah 2: Konfigurasi Jest
+
+Karena kita pakai ES Modules (`import/export`), Jest butuh sedikit konfigurasi tambahan agar bisa jalan (karena Jest aslinya dibuat untuk CommonJS).
+
+**Paling Mudah:** Tambahkan konfigurasi ini di `package.json`:
+
+```json
+"jest": {
+  "testEnvironment": "node",
+  "transform": {}
+}
+```
+
+Dan pastikan file test nanti berekstensi **`.test.js`**
+
+### Langkah 3: Setup Test Script
+
+Buka `package.json`, update bagian scripts:
+
+```json
+"scripts": {
+  "test": "cross-env NODE_ENV=test jest --detectOpenHandles",
+  "test:watch": "npm run test -- --watch"
+}
+```
+
+**`--detectOpenHandles`** berguna untuk ngasih tau kalau ada koneksi DB yang lupa ditutup.
+
+---
+
+## C. Praktik: Menulis Test Pertama
+
+### Langkah 4: Pisahkan App dari Server
+
+Ini trik penting. Saat testing, kita mau _jalankan aplikasi_ tapi _tidak mau listen port 3000_.
+Jadi kita harus memisahkan inisialisasi `app` dari `app.listen`.
+
+Buka `src/server.js`. Potong bagian `app.listen` dan pindahkan ke file baru `src/index.js`.
+
+**File `src/server.js` (Hanya definisi App):**
+
+```javascript
+import express from "express";
+// ... import lainnya ...
+
+const app = express();
+
+// ... semua middleware dan routes ...
+
+export default app; // Export app saja, JANGAN app.listen di sini
+```
+
+**File `src/index.js` (Entry point baru untuk Production/Dev):**
+
+```javascript
+import app from "./server.js";
+import { config } from "./config/config.js";
+import { log } from "./config/logger.js";
+
+app.listen(config.port, () => {
+  log.info(`🚀 Server berjalan di http://localhost:${config.port}`);
+});
+```
+
+**Jangan lupa update `package.json` main file jadi `src/index.js`!**
+
+### Langkah 5: Buat File Test
+
+Buat folder `tests` di root project.
+Buat file `tests/user.test.js`.
+
+```javascript title="tests/user.test.js" wrap
+import request from "supertest";
+import app from "../src/server.js"; // Import app tanpa listen port
+import { prisma } from "../src/config/prisma.js";
+
+// Setup sebelum dan sesudah test jalan
+beforeAll(async () => {
+  // Bersihkan tabel user biar bersih
+  await prisma.user.deleteMany();
+});
+
+afterAll(async () => {
+  // Tutup koneksi DB
+  await prisma.$disconnect();
+});
+
+describe("User API Endpoints", () => {
+  // Test Case 1: Register User
+  it("should register a new user", async () => {
+    const res = await request(app).post("/v1/auth/register").send({
+      name: "Test User",
+      email: "test@example.com",
+      password: "password123",
+      city: "Test City",
+      country: "Testland",
+    });
+
+    // Ekspektasi (Assertions)
+    expect(res.statusCode).toEqual(201);
+    expect(res.body.data).toHaveProperty("id");
+    expect(res.body.data.email).toEqual("test@example.com");
+  });
+
+  // Test Case 2: Login User
+  let token = "";
+
+  it("should login and return a token", async () => {
+    const res = await request(app).post("/v1/auth/login").send({
+      email: "test@example.com",
+      password: "password123",
+    });
+
+    expect(res.statusCode).toEqual(200);
+    expect(res.body.data).toHaveProperty("token");
+
+    // Simpan token buat test selanjutnya
+    token = res.body.data.token;
+  });
+
+  // Test Case 3: Get All Users (Protected Route)
+  it("should get all users with valid token", async () => {
+    const res = await request(app).get("/v1/user").set("Authorization", `Bearer ${token}`); // Kirim token
+
+    expect(res.statusCode).toEqual(200);
+    expect(Array.isArray(res.body)).toBeTruthy();
+    expect(res.body.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Test Case 4: Access Denied without Token
+  it("should reject access without token", async () => {
+    const res = await request(app).get("/v1/user");
+    expect(res.statusCode).toEqual(401);
+  });
+});
+```
+
+---
+
+## D. Menjalankan Test
+
+Buka terminal dan jalankan:
+
+```bash
+npm test
+```
+
+Jika semuanya benar, Anda akan melihat output hijau yang memuaskan:
+
+```text
+ PASS  tests/user.test.js
+  User API Endpoints
+    √ should register a new user (150 ms)
+    √ should login and return a token (50 ms)
+    √ should get all users with valid token (30 ms)
+    √ should reject access without token (10 ms)
+```
+
+Jika ada yang merah (Failed), Jest akan memberi tahu di baris mana ekspektasi kita tidak sesuai dengan kenyataan.
+
+---
+
+### Ringkasan Sesi 13
+
+- [x] Memisahkan `app` dan `server` agar _testable_.
+- [x] Menggunakan **Jest** sebagai test runner.
+- [x] Menggunakan **Supertest** untuk simulasi request HTTP.
+- [x] Membuat **Integration Test** untuk alur Register -> Login -> Access Protected Route.
+
+Sekarang, setiap kali Anda mau nambah fitur baru, cukup jalankan `npm test`. Kalau masih hijau semua, berarti fitur baru Anda aman dan tidak merusak fitur lama (_Regression Testing_).
+
+**Next Step:**
+
+Aplikasi kita sudah canggih di lokal. Tapi "di lokal jalan kok, bang!" bukan alasan yang valid di dunia kerja. Kita harus membungkus aplikasi ini supaya bisa jalan di mana saja tanpa masalah versi Node.js yang beda-beda.
+
+Di **Sesi 14**, kita akan belajar **Containerization dengan Docker**.

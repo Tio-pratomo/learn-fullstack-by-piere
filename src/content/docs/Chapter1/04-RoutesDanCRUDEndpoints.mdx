@@ -1,562 +1,214 @@
 ---
-title: " Routes & CRUD Endpoints"
+title: Routes & CRUD Endpoints
 ---
 
-## Praktik: Yang Harus Dikerjakan
+Kita sudah punya semua komponennya secara terpisah: **Server** (Sesi 1), **Routes** yang masih kosong (Sesi 2), dan **Service/DAO** yang sudah pintar (Sesi 3).
 
-### Langkah 1: Buat File User Routes
+Di **Sesi 4** ini, kita akan melakukan "perkawinan" antar komponen. Kita akan mengubah _dummy response_ di Routes menjadi logika nyata yang memanggil Service.
 
-Buat file `src/routes/user.routes.js`:
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Anatomi Request di Express
+
+Agar Routes bisa berkomunikasi dengan Service, kita harus bisa mengambil data yang dikirim oleh client. Di Express, ada 3 cara utama client mengirim data:
+
+- **`req.body`**: Data yang dikirim di dalam "amplop" request (biasanya format JSON). Digunakan saat **POST** (Create) dan **PUT** (Update).
+- **`req.params`**: Data yang nempel di URL path. Contoh: `/user/1`, maka `1` adalah params. Digunakan untuk menargetkan ID spesifik.
+- **`req.query`**: Data setelah tanda tanya `?` di URL. Contoh: `/user?search=budi`. (Kita bahas ini nanti untuk fitur search/filter).
+
+### 2. Tipe Data ID
+
+Hati-hati! Apapun yang diambil dari URL (`req.params.id`) secara default berbentuk **String**.
+Sementara di _mock data_ kita (Sesi 3), ID berbentuk **Number** (integer).
+Jadi, kita wajib melakukan konversi menggunakan `parseInt()` atau `Number()` sebelum mengirimnya ke Service/DAO.
+
+---
+
+## B. Praktik: Langkah demi Langkah
+
+Kita akan mengedit total file `src/routes/user.routes.js`.
+
+### Langkah 1: Import Service
+
+Buka file `src/routes/user.routes.js`. Hapus kode dummy yang lama, dan ganti dengan kode di bawah ini secara bertahap.
+
+Pertama, import service di baris paling atas:
 
 ```javascript
 import express from "express";
-import statusCodes from "http-status-codes";
-import userService from "../services/user.service.js";
+import userService from "../services/user.service.js"; // Import Koki kita
 
 const router = express.Router();
+```
 
-// CREATE - POST /v1/user
-router.post("/", (req, res) => {
-  const { name, email, city, country, gender } = req.body;
+### Langkah 2: Implementasi READ (Get All & Get One)
 
-  const addedUser = userService.addUser({
-    name,
-    email,
-    city,
-    country,
-    gender,
-  });
+Tambahkan kode berikut di bawah deklarasi `router`:
 
-  return res.status(statusCodes.CREATED).json({
-    status: "success",
-    user: addedUser,
-  });
-});
-
-// READ ALL - GET /v1/user/all
-router.get("/all", (req, res) => {
+```javascript
+// 1. GET ALL USERS
+router.get("/", (req, res) => {
   const users = userService.getAllUsers();
-
-  if (!users.length) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: "No users found",
-    });
-  }
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    users,
-  });
+  res.status(200).json(users);
 });
 
-// READ ONE - GET /v1/user/:id
+// 2. GET USER BY ID
 router.get("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const user = userService.getUser(id);
-
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} is not found`,
-    });
-  }
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    user,
-  });
-});
-
-// UPDATE - PUT /v1/user/:id
-router.put("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-
-  const updatedUser = userService.updateUser(id, req.body);
-
-  if (!updatedUser) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} is not found`,
-    });
-  }
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    updatedUser,
-  });
-});
-
-// DELETE - DELETE /v1/user/:id
-router.delete("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  // Ingat: params.id itu String, convert ke Integer dulu!
+  const id = parseInt(req.params.id);
 
   const user = userService.getUser(id);
 
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} hasn't been found`,
-    });
-  }
-
-  userService.removeUser(id);
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    message: `User with ID ${id} has been deleted`,
-  });
-});
-
-export default router;
-```
-
-### Langkah 2: Buat File Main Routes
-
-Buat file `src/routes/main.routes.js`:
-
-```javascript
-import express from "express";
-import statusCodes from "http-status-codes";
-
-const router = express.Router();
-
-// Health check endpoint
-router.get("/ping", (req, res) => {
-  res.status(statusCodes.OK).json({ status: "up" });
-});
-
-export default router;
-```
-
-### Langkah 3: Update Server File
-
-Update file `src/server.js`:
-
-```javascript
-import express from "express";
-import mainRoutes from "./routes/main.routes.js";
-import userRoutes from "./routes/user.routes.js";
-
-const app = express();
-
-// Middleware
-app.use(express.json());
-
-// API Versioning
-app.use("/v1", mainRoutes);
-app.use("/v1/user", userRoutes);
-
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({
-    status: "error",
-    message: "Endpoint not found",
-  });
-});
-
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
-```
-
-### Langkah 4: Testing dengan Insomnia/Postman
-
-**CREATE User:**
-
-```
-Method: POST
-URL: http://localhost:3000/v1/user
-Body (JSON):
-{
-  "name": "Pierre",
-  "email": "pierre@email.com",
-  "city": "Adelaide",
-  "country": "Australia",
-  "gender": "male"
-}
-```
-
-**READ All Users:**
-
-```
-Method: GET
-URL: http://localhost:3000/v1/user/all
-```
-
-**READ Single User:**
-
-```
-Method: GET
-URL: http://localhost:3000/v1/user/1
-```
-
-**UPDATE User:**
-
-```
-Method: PUT
-URL: http://localhost:3000/v1/user/1
-Body (JSON):
-{
-  "name": "Henry",
-  "email": "henry@email.com"
-}
-```
-
-**DELETE User:**
-
-```
-Method: DELETE
-URL: http://localhost:3000/v1/user/1
-```
-
----
-
-## Materi: Pengetahuan \& Konsep
-
-### CRUD Operations Mapping
-
-CRUD adalah operasi dasar untuk interaksi dengan data:
-
-| Operation    | HTTP Method | Endpoint       | Status Code |
-| :----------- | :---------- | :------------- | :---------- |
-| **Create**   | POST        | `/v1/user`     | 201 Created |
-| **Read All** | GET         | `/v1/user/all` | 200 OK      |
-| **Read One** | GET         | `/v1/user/:id` | 200 OK      |
-| **Update**   | PUT         | `/v1/user/:id` | 200 OK      |
-| **Delete**   | DELETE      | `/v1/user/:id` | 200 OK      |
-
-### Object Destructuring untuk Request Body
-
-Destructuring membuat kode lebih clean dan readable:
-
-```javascript
-// ❌ Tanpa destructuring
-const name = req.body.name;
-const email = req.body.email;
-const city = req.body.city;
-const country = req.body.country;
-const gender = req.body.gender;
-
-// ✅ Dengan destructuring
-const { name, email, city, country, gender } = req.body;
-```
-
-**Keuntungan:**
-
-- Code lebih concise
-- Mudah dibaca
-- Menghindari repetisi `req.body`
-
-### Route Parameters
-
-Route parameters memungkinkan dynamic routing untuk operasi pada resource spesifik:
-
-```javascript
-// Define route dengan parameter
-router.get("/:id", (req, res) => {
-  const id = req.params.id; // String dari URL
-});
-
-// URL examples:
-// /v1/user/1   → req.params.id = "1"
-// /v1/user/123 → req.params.id = "123"
-```
-
-### parseInt untuk Casting
-
-Route parameters selalu bertipe string, perlu dikonversi ke integer:
-
-```javascript
-// Parameter dari URL adalah string
-const id = parseInt(req.params.id, 10);
-```
-
-**Penjelasan parseInt:**
-
-- **Parameter 1**: String yang akan di-parse
-- **Parameter 2**: Radix (base) - gunakan `10` untuk decimal number system
-- **Return**: Integer atau `NaN` jika parsing gagal
-
-### Template Literals untuk Dynamic Messages
-
-Template literals memudahkan string interpolation:
-
-```javascript
-// ❌ String concatenation (old way)
-message: "User with ID " + id + " is not found";
-
-// ✅ Template literal (modern)
-message: `User with ID ${id} is not found`;
-```
-
-**Syntax:** Gunakan backtick \` \` dan **`${}`** untuk expressions.
-
-### Property Shorthand
-
-Ketika variable name sama dengan property key, gunakan shorthand:
-
-```javascript
-// ❌ Traditional
-res.json({
-  status: "success",
-  user: user,
-});
-
-// ✅ Shorthand
-res.json({
-  status: "success",
-  user, // Equivalent to user: user
-});
-```
-
-### Guard Clause Pattern
-
-Keluar dari function sesegera mungkin untuk meningkatkan readability:
-
-```javascript
-// ❌ BAD - Nested if
-router.get("/:id", (req, res) => {
-  const user = userService.getUser(id);
   if (user) {
-    res.json({ status: "success", user });
+    res.status(200).json(user);
   } else {
-    res.status(404).json({ status: "failure", message: "Not found" });
-  }
-});
-
-// ✅ GOOD - Guard clause (exit early)
-router.get("/:id", (req, res) => {
-  const user = userService.getUser(id);
-
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: "Not found",
+    // Jika user tidak ditemukan, return 404
+    res.status(404).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
     });
   }
+});
+```
 
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    user,
+### Langkah 3: Implementasi CREATE (Post)
+
+Untuk membuat user, kita ambil data dari `req.body`.
+
+```javascript
+// 3. CREATE NEW USER
+router.post("/", (req, res) => {
+  // Ambil data dari body
+  const body = req.body;
+
+  // Panggil service untuk menambah user
+  const newUser = userService.addUser(body);
+
+  // Return 201 (Created)
+  res.status(201).json({
+    message: "User created successfully",
+    data: newUser,
   });
 });
 ```
 
-**Keuntungan Guard Clause:**
+### Langkah 4: Implementasi UPDATE (Put)
 
-- Lebih readable
-- Menghindari nested if statements
-- Logic lebih jelas
-
-### Response Format Standards
-
-Konsistensi format response memudahkan client untuk handle response:
-
-**Success Response:**
+Update butuh ID (siapa yang mau diupdate) dan Body (data barunya apa).
 
 ```javascript
-{
-  "status": "success",
-  "user": { ... }         // untuk single resource
-  "users": [ ... ]        // untuk collection
-  "message": "Success"    // optional
-}
+// 4. UPDATE USER
+router.put("/:id", (req, res) => {
+  const id = parseInt(req.params.id);
+  const body = req.body;
+
+  const updatedUser = userService.updateUser(id, body);
+
+  if (updatedUser) {
+    res.status(200).json({
+      message: "User updated successfully",
+      data: updatedUser,
+    });
+  } else {
+    res.status(404).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
+    });
+  }
+});
 ```
 
-**Error Response:**
+### Langkah 5: Implementasi DELETE (Delete)
 
 ```javascript
-{
-  "status": "failure",
-  "message": "Error description"
-}
-```
-
-### HTTP Methods \& Idempotency
-
-**Idempotent Methods:** Multiple identical requests memiliki efek yang sama:
-
-- **GET**: Idempotent - selalu return sama
-- **PUT**: Idempotent - update berkali-kali hasilnya sama
-- **DELETE**: Idempotent - delete berkali-kali hasilnya sama
-- **POST**: **Not idempotent** - create berkali-kali bikin resource baru
-
-### Error Handling untuk Resource Not Found
-
-Untuk DELETE dan UPDATE, cek dulu apakah resource exists:
-
-```javascript
+// 5. DELETE USER
 router.delete("/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(req.params.id);
 
-  // Check if user exists first
-  const user = userService.getUser(id);
+  const success = userService.removeUser(id);
 
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: `User with ID ${id} hasn't been found`,
+  if (success) {
+    res.status(200).json({
+      message: `User dengan ID ${id} berhasil dihapus.`,
+    });
+  } else {
+    res.status(404).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
     });
   }
-
-  // Proceed with deletion
-  userService.removeUser(id);
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    message: `User with ID ${id} has been deleted`,
-  });
 });
+
+// Export router yang sudah lengkap
+export default router;
 ```
-
-**Mengapa perlu check?** Untuk memberikan error message yang jelas ke client.
-
-### Array Length Check untuk Empty Response
-
-Check array length sebelum return collection:
-
-```javascript
-router.get("/all", (req, res) => {
-  const users = userService.getAllUsers();
-
-  // Check if array is empty
-  if (!users.length) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: "failure",
-      message: "No users found",
-    });
-  }
-
-  return res.status(statusCodes.OK).json({
-    status: "success",
-    users,
-  });
-});
-```
-
-**Catatan:** Empty array `[]` adalah truthy, jadi check `length` property.
-
-### API Routing Structure
-
-Struktur routing yang clear memudahkan navigation:
-
-```
-Base URL: http://localhost:3000
-
-/v1                      → API version prefix
-/v1/ping                 → Health check
-/v1/user                 → User collection (POST)
-/v1/user/all             → All users (GET)
-/v1/user/:id             → Specific user (GET, PUT, DELETE)
-```
-
-### Testing Checklist
-
-Setiap endpoint harus ditest dengan berbagai scenarios:
-
-**CREATE (POST):**
-
-- ✅ Valid data → 201 Created
-- ✅ Missing fields → (akan dihandle di validation nanti)
-
-**READ ALL (GET):**
-
-- ✅ Users exist → 200 OK dengan array
-- ✅ No users → 404 Not Found
-
-**READ ONE (GET):**
-
-- ✅ User exists → 200 OK dengan user object
-- ✅ User not found → 404 Not Found
-- ✅ Invalid ID → Error handling
-
-**UPDATE (PUT):**
-
-- ✅ User exists → 200 OK dengan updated data
-- ✅ User not found → 404 Not Found
-- ✅ Partial update → Update hanya fields yang dikirim
-
-**DELETE (DELETE):**
-
-- ✅ User exists → 200 OK dengan success message
-- ✅ User not found → 404 Not Found
-
-### Optional Chaining untuk Null Safety
-
-Optional chaining mencegah error saat access nested properties:
-
-```javascript
-// ❌ Tanpa optional chaining
-if (newDetails && newDetails.id) {
-  // Process
-}
-
-// ✅ Dengan optional chaining (Node.js v12+)
-if (newDetails?.id) {
-  // Process
-}
-```
-
-### Import Organization Best Practice
-
-Pisahkan NPM packages dan local modules:
-
-```javascript
-// ✅ GOOD
-import express from "express";
-import statusCodes from "http-status-codes";
-
-import userService from "../services/user.service.js";
-
-// ❌ BAD
-import express from "express";
-import userService from "../services/user.service.js";
-import statusCodes from "http-status-codes";
-```
-
-### Complete Request-Response Flow
-
-```
-Client Request (POST /v1/user)
-    ↓
-Express Router (user.routes.js)
-    ↓
-Extract data dari req.body (destructuring)
-    ↓
-Call Service Layer (userService.addUser)
-    ↓
-Service calls DAO (userDao.insert)
-    ↓
-DAO manipulates data (users.push)
-    ↓
-Return created user
-    ↓
-Send Response (201 Created + user data)
-```
-
-### Ringkasan
-
-**Key Concepts:**
-
-1. **CRUD Mapping**: POST, GET, PUT, DELETE ke Create, Read, Update, Delete
-2. **Route Parameters**: Dynamic routes dengan `/:id`
-3. **Destructuring**: Extract data dari objects
-4. **Guard Clause**: Exit early pattern untuk readability
-5. **Status Codes**: Proper HTTP status untuk setiap scenario
-6. **Template Literals**: Dynamic string dengan backticks
-7. **Error Handling**: Check resource existence sebelum operation
-
-**Best Practices:**
-
-- Consistent response format
-- Proper HTTP status codes
-- Guard clause pattern
-- Template literals untuk messages
-- Import organization
-- Testing all scenarios
 
 ---
 
-**Next Step:** Sesi 5 akan membahas ES6+ Features \& Best Practices yang sudah kita gunakan secara lebih mendalam (destructuring, spread operator, arrow functions, dll).
+## C. Testing Keseluruhan (Moment of Truth)
+
+Pastikan server berjalan (`npm run dev`). Gunakan **Postman/Insomnia/Thunder Client** untuk menguji setiap endpoint.
+
+**1. GET All Users**
+
+- URL: `http://localhost:3000/v1/user`
+- Method: `GET`
+- Result: Harus muncul Array berisi user default ("Udin").
+
+**2. POST Create User (PENTING)**
+
+- URL: `http://localhost:3000/v1/user`
+- Method: `POST`
+- **Body (Raw JSON):**
+  ```json
+  {
+    "name": "Siti Nurhaliza",
+    "email": "siti@nyanyi.com",
+    "city": "Kuala Lumpur",
+    "country": "Malaysia"
+  }
+  ```
+- Result: Status `201`. Harus muncul response data Siti dengan ID baru (misal ID: 2).
+
+**3. GET Single User**
+
+- URL: `http://localhost:3000/v1/user/2` (Gunakan ID yang baru dibuat tadi)
+- Method: `GET`
+- Result: Data Siti muncul.
+
+**4. PUT Update User**
+
+- URL: `http://localhost:3000/v1/user/2`
+- Method: `PUT`
+- **Body:**
+  ```json
+  {
+    "city": "Jakarta"
+  }
+  ```
+- Result: Data Siti berubah kotanya jadi Jakarta.
+
+**5. DELETE User**
+
+- URL: `http://localhost:3000/v1/user/2`
+- Method: `DELETE`
+- Result: Pesan sukses dihapus. Coba GET lagi ID 2, harusnya `404 Not Found`.
+
+---
+
+### Troubleshooting
+
+Jika saat POST Anda mendapat error atau datanya `undefined`:
+
+- Cek `src/server.js`, pastikan baris `app.use(express.json());` ada **SEBELUM** routes (`app.use('/v1', mainRoutes)`). Express butuh itu untuk membaca JSON.
+
+### Ringkasan Sesi 4
+
+- [x] Menghubungkan **Routes** dengan **Service**.
+- [x] Menangani **Request Body** dan **URL Parameters**.
+- [x] Mengimplementasikan **Full CRUD** (Create, Read, Update, Delete).
+- [x] Menangani status code `200`, `201`, dan `404`.
+
+API Anda sekarang sudah berfungsi penuh secara logika! 🔥
+
+**Next Step:** Saat ini kode kita berfungsi, tapi masih agak "berantakan" dan "kurang aman".
+Di **Sesi 5**, kita akan mempelajari **ES6 Features & Best Practices** untuk membuat kode kita lebih bersih (clean code), menggunakan _destructuring_, dan merapikan struktur respon.

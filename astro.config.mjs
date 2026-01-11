@@ -6,7 +6,7 @@ import starlight from "@astrojs/starlight";
 export default defineConfig({
   integrations: [
     starlight({
-      title: "Udemy Piere Node JS",
+      title: "Node JS + React",
       social: [
         {
           icon: "github",
@@ -20,8 +20,8 @@ export default defineConfig({
           autogenerate: { directory: "Chapter1" },
         },
         {
-          label: "Reference",
-          autogenerate: { directory: "reference" },
+          label: "React",
+          autogenerate: { directory: "Chapter2" },
         },
       ],
     }),

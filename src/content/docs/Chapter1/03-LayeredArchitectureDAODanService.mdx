@@ -2,413 +2,229 @@
 title: "Layered Architecture - DAO & Service"
 ---
 
-## Praktik: Yang Harus Dikerjakan
+import { Aside } from "@astrojs/starlight/components";
 
-### Langkah 1: Buat File Data Storage
+Kita masuk ke **Sesi 3**. Ini adalah bagian yang membedakan _programmer pemula_ dengan _software engineer_.
 
-Buat file `src/models/persistence/user.data.js`:
+Banyak tutorial di luar sana mengajarkan coding langsung di dalam file _Routes_ (misal: query database langsung di `router.get`). Itu cara yang "cepat".
+
+Namun, untuk jangka panjang, itu tidak menguntungkan. Hari ini, kita akan menerapkan **Layered Architecture** (Arsitektur Berlapis).
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Masalah dengan "Spaghetti Code"
+
+Jika kita menaruh semua logika (validasi, hitung-hitungan, query database) di dalam `routes`, file tersebut akan menjadi sangat panjang dan sulit dibaca. Jika nanti kita ingin mengganti database (misal dari Array ke PostgreSQL), kita harus mengobrak-abrik seluruh file routes.
+
+### 2. Solusi: 3-Tier Architecture
+
+Kita membagi aplikasi menjadi lapisan-lapisan dengan tugas spesifik. Mari kita pakai lagi analogi **Restoran**:
+
+1.  **Routes Layer (Pelayan):**
+    - Tugas: Menerima pesanan HTTP, memastikan format request benar.
+    - **Di Sesi 2 kita sudah buat ini.**
+2.  **Service Layer (Koki/Chef):**
+    - Tugas: **Logika Bisnis** (Memasak bahan). Di sini kita melakukan pengecekan aturan bisnis (misal: "Apakah email ini unik?", "Apakah stok cukup?").
+    - Dia tidak peduli data disimpan di mana, dia cuma minta bahan ke **DAO**.
+3.  **DAO Layer (Petugas Gudang - Data Access Object):**
+    - Tugas: **Operasi CRUD ke Database**. Dia hanya tahu cara mengambil (`SELECT`), menyimpan (`INSERT`), dan menghapus data.
+    - Dia tidak peduli datanya buat apa, tugasnya cuma melayani permintaan Service.
+4.  **Data Storage (Kulkas):**
+    - Tempat data disimpan. Untuk sekarang kita pakai **Array** (In-Memory). Nantinya, kita ganti jadi **PostgreSQL**.
+
+<Aside title="penting">
+
+Dengan struktur ini, saat kita ganti ke PostgreSQL nanti, kita **HANYA** perlu mengubah file DAO. Service dan Routes tidak perlu tahu kalau databasenya berubah!
+
+</Aside>
+
+![Ilustrasi Layer Architecture](./images/Gambar1Sesi3.webp)
+
+---
+
+## B. Praktik: Langkah demi Langkah
+
+Kita akan membangun lapisan ini dari yang paling belakang (Gudang Data) ke depan.
+
+### Langkah 1: Buat Data Storage (Kulkas)
+
+Kita butuh tempat untuk menyimpan data user secara sementara (karena belum pakai database asli).
+
+Buat file: **`src/models/persistence/user.data.js`**
 
 ```javascript
+// Ini adalah "Database" pura-pura kita.
 const users = [
   {
     id: 1,
-    name: "Pierre",
-    email: "pierre@email.com",
-    city: "Adelaide",
-    country: "Australia",
-    gender: "male",
+    name: "Udin Sedunia",
+    email: "udin@example.com",
+    city: "Jakarta",
+    country: "Indonesia",
   },
 ];
 
 export default users;
 ```
 
-### Langkah 2: Buat File User DAO
+### Langkah 2: Buat DAO (Petugas Gudang)
 
-Buat file `src/models/user.dao.js`:
+Sekarang kita buat fungsi-fungsi untuk mengelola array `users` tadi.
+
+Buat file: `src/models/user.dao.js`
 
 ```javascript
 import users from "./persistence/user.data.js";
 
-/**
- * Insert a user
- * @param {object} details - User details
- * @returns {object} Created user object
- */
+// Mengambil semua user
+const getAll = () => {
+  return users;
+};
+
+// Mengambil 1 user berdasarkan ID
+const get = (userId) => {
+  // Kita gunakan .find() bawaan JavaScript Array
+  return users.find((user) => user.id === userId);
+};
+
+// Menambah user baru
 const insert = (details) => {
   const newUser = {
-    id: users.length + 1,
-    ...details,
+    id: users.length + 1, // Auto-increment ID sederhana
+    ...details, // Copy semua properti dari input (name, email, dll)
   };
   users.push(newUser);
   return newUser;
 };
 
-/**
- * Get a user by ID
- * @param {number} userId - User ID
- * @returns {object|null} User object or null
- */
-const get = (userId) => {
-  return users.find((user) => user.id === userId) || null;
-};
-
-/**
- * Get all users
- * @returns {Array} Array of user objects
- */
-const getAll = () => users;
-
-/**
- * Update a user from its ID
- * @param {number} userId - User ID
- * @param {object} newDetails - New user details
- * @returns {object|boolean} Updated user or false
- */
+// Update user
 const update = (userId, newDetails) => {
   let existingUser = null;
-  let userIndex;
+  let userIndex = users.findIndex((user) => user.id === userId);
 
-  users.map((user, index) => {
-    if (user.id === newDetails?.id) {
-      existingUser = user;
-      userIndex = index;
-    }
-  });
+  if (userIndex !== -1) {
+    existingUser = users[userIndex];
+    // Gabungkan data lama dengan data baru
+    const updatedUser = {
+      ...existingUser,
+      ...newDetails,
+    };
+    // Simpan kembali ke array
+    users.splice(userIndex, 1, updatedUser);
+    return updatedUser;
+  }
 
-  if (!existingUser) return false;
-
-  const updatedUser = {
-    ...existingUser,
-    ...newDetails,
-  };
-
-  users.splice(userIndex, 1, updatedUser);
-  return updatedUser;
+  return null; // Kalau user tidak ditemukan
 };
 
-/**
- * Remove a user
- * @param {number} userId - User ID
- * @returns {boolean} Success status
- */
+// Hapus user
 const remove = (userId) => {
-  const deleteUser = (user, index) => {
-    if (user.id === userId) {
-      users.splice(index, 1);
-    }
-  };
+  const index = users.findIndex((user) => user.id === userId);
 
-  users.find(deleteUser);
-  return true;
+  if (index !== -1) {
+    users.splice(index, 1); // Hapus 1 item di posisi index
+    return true;
+  }
+  return false;
 };
 
-// Named exports
-export { insert, get, getAll, update, remove };
-
-// Default export
-export default { insert, get, getAll, update, remove };
-```
-
-### Langkah 3: Buat File User Service
-
-Buat file `src/services/user.service.js`:
-
-```javascript
-import userDao from "../models/user.dao.js";
-
-/**
- * Get all users
- * @returns {Array} Array of user objects
- */
-const getAllUsers = () => userDao.getAll();
-
-/**
- * Get a user from its ID
- * @param {number} userId - User ID
- * @returns {object|null} User object or null
- */
-const getUser = (userId) => userDao.get(userId);
-
-/**
- * Add a new user
- * @param {object} details - User details
- * @returns {object} Created user object
- */
-const addUser = (details) => userDao.insert(details);
-
-/**
- * Update a user
- * @param {number} userId - User ID
- * @param {object} details - Updated user details
- * @returns {object|boolean} Updated user or false
- */
-const updateUser = (userId, details) => userDao.update(userId, details);
-
-/**
- * Remove a user
- * @param {number} userId - User ID
- * @returns {boolean} Success status
- */
-const removeUser = (userId) => userDao.remove(userId);
-
-// Named exports
-export { addUser, getUser, getAllUsers, updateUser, removeUser };
-
-// Default export
-export default { addUser, getUser, getAllUsers, updateUser, removeUser };
-```
-
-### Langkah 4: Test DAO dan Service
-
-Tambahkan kode testing sementara di `src/server.js` untuk memastikan DAO dan Service berfungsi:
-
-```javascript
-// Tambahkan import di atas
-import userService from "./services/user.service.js";
-
-// Tambahkan sebelum app.listen()
-console.log("Testing DAO dan Service:");
-console.log("All users:", userService.getAllUsers());
-
-const newUser = userService.addUser({
-  name: "Test User",
-  email: "test@email.com",
-  city: "Jakarta",
-  country: "Indonesia",
-  gender: "male",
-});
-
-console.log("New user created:", newUser);
-console.log("All users after insert:", userService.getAllUsers());
-```
-
-Jalankan server dan lihat output di console:
-
-```bash
-npm run dev
-```
-
-Setelah testing berhasil, hapus kode testing di atas.
-
----
-
-## Materi: Pengetahuan \& Konsep
-
-### 3-Tier Architecture
-
-Kita mengimplementasikan **3-tier architecture**:
-
-```
-Routes Layer → Service Layer → DAO Layer → Data Storage
-```
-
-**Keuntungan Layered Architecture:**
-
-- **Separation of Concerns**: Setiap layer punya tanggung jawab spesifik
-- **Testability**: Mudah di-test secara isolated
-- **Maintainability**: Perubahan di satu layer tidak affect layer lain
-- **Reusability**: Logic bisa digunakan ulang di berbagai endpoint
-
-### DAO vs Repository Pattern
-
-**DAO (Data Access Object):**
-
-- Lebih dekat ke database
-- Fokus pada operasi CRUD (Create, Read, Update, Delete)
-- Abstraction layer untuk data persistence
-
-**Repository Pattern:**
-
-- Lebih dekat ke domain/business logic
-- Abstraction dari collection of objects
-- Lebih high-level daripada DAO
-
-Untuk tutorial ini, kita menggunakan **DAO pattern** karena lebih straightforward untuk REST API.
-
-### Fake Database dengan Array
-
-Untuk simplifikasi pembelajaran, kita menggunakan JavaScript array sebagai "fake database":
-
-**Catatan Penting:**
-
-- Data disimpan di memory (RAM)
-- Data akan hilang saat server restart
-- Tidak untuk production, hanya untuk learning
-
-### JavaScript Array Methods
-
-**1. find()**
-
-Method untuk iterasi dan return element pertama yang memenuhi kondisi:
-
-```javascript
-const user = users.find((user) => user.id === userId);
-// Return user object atau undefined
-```
-
-**2. map()**
-
-Method untuk iterasi setiap element dan return array baru:
-
-```javascript
-const userIds = users.map((user) => user.id);
-// Return array of IDs: [1, 2, 3]
-```
-
-**3. splice()**
-
-Method untuk menghapus atau mengganti element di array:
-
-```javascript
-// Remove 1 element dari index
-users.splice(index, 1);
-
-// Replace 1 element dengan newUser
-users.splice(index, 1, updatedUser);
-```
-
-**4. push()**
-
-Method untuk menambahkan element ke akhir array:
-
-```javascript
-users.push(newUser);
-```
-
-### Optional Chaining Operator
-
-Optional chaining (`?.`) mencegah error saat mengakses nested properties:
-
-```javascript
-// ❌ Tanpa optional chaining
-if (newDetails && newDetails.id) {
-  // Process
-}
-
-// ✅ Dengan optional chaining (Node.js v12+)
-if (newDetails?.id) {
-  // Process
-}
-```
-
-**Keuntungan:**
-
-- Code lebih clean
-- Tidak perlu multiple null checks
-- Available sejak Node.js v12
-
-### Arrow Functions - Implicit Return
-
-Arrow function dengan single expression tidak perlu keyword `return`:
-
-```javascript
-// ❌ Explicit return
-const getUser = (userId) => {
-  return userDao.get(userId);
-};
-
-// ✅ Implicit return (recommended)
-const getUser = (userId) => userDao.get(userId);
-```
-
-**Keuntungan:**
-
-- Sintaks lebih clean
-- Lebih concise untuk simple operations
-- Consistent dengan functional programming style
-
-### Spread Operator untuk Object Merging
-
-Spread operator (`...`) digunakan untuk merge objects:
-
-```javascript
-// Menambahkan ID ke user details
-const newUser = {
-  id: users.length + 1,
-  ...details, // Spread semua properties dari details
-};
-
-// Merge existing user dengan new details
-const updatedUser = {
-  ...existingUser, // Properties lama
-  ...newDetails, // Properties baru (override yang sama)
-};
-```
-
-**Contoh:**
-
-```javascript
-const existingUser = { id: 1, name: "John", email: "john@email.com" };
-const newDetails = { name: "Jane", city: "Sydney" };
-
-const updatedUser = {
-  ...existingUser,
-  ...newDetails,
-};
-
-// Result:
-// { id: 1, name: 'Jane', email: 'john@email.com', city: 'Sydney' }
-```
-
-### Import Organization Best Practice
-
-Pisahkan import dari NPM packages dan local modules:
-
-```javascript
-// ✅ GOOD - NPM packages first
-import express from "express";
-import statusCodes from "http-status-codes";
-
-// Local modules after blank line
-import userService from "../services/user.service.js";
-import userDao from "../models/user.dao.js";
-
-// ❌ BAD - Mixed imports
-import express from "express";
-import userService from "../services/user.service.js";
-import statusCodes from "http-status-codes";
-```
-
-### Named vs Default Exports
-
-**Best Practice:** Gunakan keduanya - named exports untuk flexibility, default export untuk convenience.
-
-```javascript
-// Named exports
-export const addUser = (details) => { ... };
-export const getUser = (userId) => { ... };
-
-// Default export
 export default {
-  addUser,
-  getUser,
+  getAll,
+  get,
+  insert,
+  update,
+  remove,
+};
+```
+
+### Langkah 3: Buat Service (Koki)
+
+Service bertugas memanggil DAO. Saat ini isinya mungkin terlihat sekadar "numpang lewat" (pass-through), tapi di sinilah nanti tempat kita menaruh validasi kompleks.
+
+Buat file: `src/services/user.service.js`
+
+```javascript
+import userDao from "../models/user.dao.js";
+
+const getAllUsers = () => {
+  return userDao.getAll();
+};
+
+const getUser = (id) => {
+  return userDao.get(id);
+};
+
+const addUser = (details) => {
+  // Di sini nanti bisa tambah logika, misal: Cek apakah email sudah ada?
+  return userDao.insert(details);
+};
+
+const updateUser = (id, details) => {
+  return userDao.update(id, details);
+};
+
+const removeUser = (id) => {
+  return userDao.remove(id);
+};
+
+export default {
   getAllUsers,
+  getUser,
+  addUser,
   updateUser,
   removeUser,
 };
 ```
 
-### Architecture Diagram
+### Langkah 4: Testing Manual (Opsional tapi Penting)
 
+Karena kita belum menghubungkan ini ke Routes (itu materi Sesi 4), kita tes dulu apakah logika DAO dan Service kita jalan. Kita akan "mengotori" `server.js` sebentar untuk ngetes.
+
+Edit `src/server.js` (tambahkan di bagian paling bawah sebelum `app.listen`):
+
+```javascript
+// ... import lainnya
+import userService from './services/user.service.js'; // <-- Import Service
+
+// ... kode setup express
+
+// === AREA TESTING SEMENTARA (Nanti dihapus) ===
+console.log("--- TEST SERVICE ---");
+console.log("1. Get All Users:", userService.getAllUsers());
+
+const newUser = userService.addUser({
+    name: "Budi Doremi",
+    email: "budi@music.com",
+    city: "Bandung",
+    country: "Indonesia"
+});
+console.log("2. Add User:", newUser);
+console.log("3. Get All Users Again:", userService.getAllUsers());
+// ==============================================
+
+app.listen(PORT, () => {
+// ...
 ```
-┌─────────────────┐
-│ Routes Layer    │ → Define endpoints & middleware
-└────────┬────────┘
-         ↓
-┌─────────────────┐
-│ Service Layer   │ → Business logic
-└────────┬────────┘
-         ↓
-┌─────────────────┐
-│ DAO Layer       │ → Data access operations
-└────────┬────────┘
-         ↓
-┌─────────────────┐
-│ Data Storage    │ → Array (fake database)
-└─────────────────┘
-```
+
+**Jalankan Server:**
+
+Lihat terminal Anda (`npm run dev`). Jika muncul log data user (Udin dan Budi), berarti lapisan **Service** dan **DAO** Anda sudah berhasil terhubung ke **Data Storage**!
+
+<Aside title="Penting">
+
+Setelah yakin berhasil, **HAPUS** atau **KOMENTARI** area testing sementara tadi di `server.js` agar kode kembali bersih.
+
+</Aside>
 
 ---
 
-**Next Step:** Sesi 4 akan mengimplementasikan Routes \& CRUD Endpoints yang lengkap dengan memanfaatkan Service dan DAO layer yang sudah dibuat.
+### Ringkasan Sesi 3
+
+- [x] Memahami konsep **Layered Architecture** (Routes - Service - DAO).
+- [x] Membuat **Fake Database** dengan array.
+- [x] Membuat **DAO** untuk manipulasi array (CRUD).
+- [x] Membuat **Service** sebagai jembatan logika.
+
+**Next Step:** Saat ini "Koki" (Service) dan "Gudang" (DAO) sudah siap, tapi "Pelayan" (Routes) di Sesi 2 tadi masih belum tahu menahu soal mereka.

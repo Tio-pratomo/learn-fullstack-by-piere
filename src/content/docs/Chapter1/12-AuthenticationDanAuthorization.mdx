@@ -1,0 +1,319 @@
+---
+title: Authentication & Authorization (JWT)
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+Sistem login adalah fitur wajib di hampir semua aplikasi modern. Tanpa ini, siapa saja bisa menghapus data user Anda.
+
+Di **Sesi 12** ini, kita akan membangun sistem **Authentication** (Siapa Anda?) dan **Authorization** (Apa hak Anda?).
+
+Kita akan menggunakan standar industri:
+
+1.  **Bcrypt:** Untuk mengacak (hashing) password sebelum disimpan ke database. _Haram hukumnya menyimpan password plaintext!_
+2.  **JWT (JSON Web Token):** "Tiket masuk" digital yang diberikan kepada user setelah berhasil login.
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Hashing Password (Jangan simpan mentah!)
+
+Jika user daftar dengan password **`"rahasia123"`**, di database kita simpan sebagai hash acak seperti `$2b$10$X8...`.
+
+Saat login, kita tidak bisa mengubah hash kembali jadi password asli. Tapi kita bisa cek: **"Apakah password yang diketik user, kalau di-hash, hasilnya sama dengan yang di database?"**
+
+### 2. Mekanisme JWT
+
+- **Login:** User kirim email & password -> Server cek valid -> Server buat Token (JWT) -> Server kirim Token ke User.
+- **Akses API:** User kirim Request + Token (di Header) -> Server cek validitas Token -> Jika valid, boleh masuk.
+- **Stateless:** Server tidak perlu mengingat siapa yang login (hemat memori). Semua info ada di dalam Token itu sendiri.
+
+---
+
+## B. Persiapan Database
+
+Kita perlu update tabel `User` agar bisa menyimpan password.
+
+### Langkah 1: Update Schema Prisma
+
+Buka `prisma/schema.prisma` dan tambahkan field `password`.
+
+```prisma
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String   // <-- Tambahan baru: Wajib ada!
+  city      String?  // Opsional (biar gampang test register)
+  country   String?  // Opsional
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+```
+
+### Langkah 2: Migrasi Ulang
+
+Karena kita mengubah struktur tabel, kita harus sinkronisasi lagi.
+
+<Aside title="Peringatan" type="caution">
+
+Data lama mungkin hilang/perlu disesuaikan karena field password wajib diisi. Untuk latihan, kita reset saja
+
+</Aside>
+
+```bash
+npx prisma db push
+```
+
+---
+
+## C. Praktik: Implementasi Auth
+
+### Langkah 3: Install Library
+
+```bash
+npm install bcryptjs jsonwebtoken
+```
+
+### Langkah 4: Buat Auth Service (Logika Login/Register)
+
+Kita butuh service khusus untuk menangani hashing dan pembuatan token.
+
+Buat file: **`src/services/auth.service.js`**
+
+```javascript wrap
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { prisma } from "../config/prisma.js";
+
+// Secret key harusnya di .env, tapi buat latihan hardcode dulu gapapa
+const JWT_SECRET = process.env.JWT_SECRET || "kunci_rahasia_negara_api";
+
+// 1. REGISTER
+const register = async (userData) => {
+  // Cek apakah email sudah ada
+  const existingUser = await prisma.user.findUnique({
+    where: { email: userData.email },
+  });
+
+  if (existingUser) {
+    throw new Error("Email already exists");
+  }
+
+  // Hash Password
+  const salt = await bcrypt.genSalt(10);
+  const hashedPassword = await bcrypt.hash(userData.password, salt);
+
+  // Simpan ke DB
+  const newUser = await prisma.user.create({
+    data: {
+      ...userData,
+      password: hashedPassword, // Simpan hash, BUKAN password asli
+    },
+  });
+
+  // Hapus password dari object return biar gak kebaca di frontend
+  const { password, ...userWithoutPassword } = newUser;
+  return userWithoutPassword;
+};
+
+// 2. LOGIN
+const login = async (email, password) => {
+  // Cari user by email
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (!user) {
+    throw new Error("Invalid email or password");
+  }
+
+  // Cek Password (Bandingkan input dengan hash di DB)
+  const isMatch = await bcrypt.compare(password, user.password);
+
+  if (!isMatch) {
+    throw new Error("Invalid email or password"); // Pesan error sama biar aman
+  }
+
+  // Bikin Token
+  const token = jwt.sign(
+    { id: user.id, email: user.email }, // Payload (isi token)
+    JWT_SECRET,
+    { expiresIn: "1h" } // Token kadaluarsa dalam 1 jam
+  );
+
+  return { token, user: { id: user.id, name: user.name, email: user.email } };
+};
+
+export default { register, login };
+```
+
+### Langkah 5: Buat Auth Controller
+
+Buat file: **`src/controllers/auth.controller.js`**
+
+```javascript
+import { StatusCodes } from "http-status-codes";
+import authService from "../services/auth.service.js";
+
+const register = async (req, res, next) => {
+  try {
+    const user = await authService.register(req.body);
+    res.status(StatusCodes.CREATED).json({
+      message: "Registration successful",
+      data: user,
+    });
+  } catch (error) {
+    // Kalau error karena email kembar
+    if (error.message === "Email already exists") {
+      return res.status(StatusCodes.CONFLICT).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
+const login = async (req, res, next) => {
+  try {
+    const result = await authService.login(req.body.email, req.body.password);
+    res.status(StatusCodes.OK).json({
+      message: "Login successful",
+      data: result,
+    });
+  } catch (error) {
+    if (error.message === "Invalid email or password") {
+      return res.status(StatusCodes.UNAUTHORIZED).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
+export default { register, login };
+```
+
+### Langkah 6: Buat Auth Routes
+
+Buat file: **`src/routes/auth.routes.js`**
+
+```javascript
+import express from "express";
+import authController from "../controllers/auth.controller.js";
+// (Opsional) Tambahkan validasi Schema Yup untuk register & login di sini nanti
+
+const router = express.Router();
+
+router.post("/register", authController.register);
+router.post("/login", authController.login);
+
+export default router;
+```
+
+Daftarkan route ini di `main.routes.js`:
+
+```javascript title="src/routes/main.routes.js"
+import authRoutes from "./auth.routes.js";
+// ...
+router.use("/auth", authRoutes); // Jadi: /v1/auth/login
+```
+
+---
+
+## D. Praktik: Melindungi Endpoint (Authorization Middleware)
+
+Sekarang kita buat middleware untuk mengecek token. Hanya user yang punya token valid yang boleh akses data user lain.
+
+### Langkah 7: Buat Auth Middleware
+
+Buat file: **`src/middleware/auth.middleware.js`**
+
+```javascript
+import jwt from "jsonwebtoken";
+import { StatusCodes } from "http-status-codes";
+
+const JWT_SECRET = process.env.JWT_SECRET || "kunci_rahasia_negara_api";
+
+export const authenticateToken = (req, res, next) => {
+  // Ambil token dari header Authorization: "Bearer <token_disini>"
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1]; // Ambil bagian tokennya saja
+
+  if (!token) {
+    return res
+      .status(StatusCodes.UNAUTHORIZED)
+      .json({ message: "Access denied. No token provided." });
+  }
+
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (err) {
+      return res.status(StatusCodes.FORBIDDEN).json({ message: "Invalid or expired token." });
+    }
+
+    // Token valid! Simpan data user ke dalam object request
+    req.user = user;
+    next();
+  });
+};
+```
+
+### Langkah 8: Pasang Gembok di Routes User
+
+Buka `src/routes/user.routes.js`. Kita pasang `authenticateToken` di endpoint yang mau kita lindungi.
+
+```javascript
+import { authenticateToken } from "../middleware/auth.middleware.js";
+
+// ...
+
+// Endpoint ini sekarang TERKUNCI. Harus bawa token.
+router.get("/", authenticateToken, userController.getAllUsers);
+
+router.delete(
+  "/:id",
+  authenticateToken, // Pasang di sini juga
+  validator({ schemaValidator: getUser }),
+  userController.removeUser
+);
+
+// Endpoint public (misal GET /:id boleh diakses siapa aja) gak perlu dipasang.
+```
+
+---
+
+## E. Testing Flow Auth
+
+1.  **Register User Baru**
+    - POST `http://localhost:3000/v1/auth/register`
+    - Body: `{ "name": "Admin", "email": "admin@test.com", "password": "pass" }`
+    - Hasil: Sukses 201. Cek database, password harusnya terenkripsi.
+
+2.  **Coba Akses Endpoint Terkunci (Tanpa Login)**
+    - GET `http://localhost:3000/v1/user`
+    - Header: Kosongkan Authorization.
+    - Hasil: `401 Unauthorized` (Mantap! Gembok berfungsi).
+
+3.  **Login**
+    - POST `http://localhost:3000/v1/auth/login`
+    - Body: `{ "email": "admin@test.com", "password": "pass" }`
+    - Hasil: Dapat respon `{ "token": "eyJhbGci..." }`. **Copy token ini!**
+
+4.  **Akses Endpoint Terkunci (Dengan Token)**
+    - GET `http://localhost:3000/v1/user`
+    - Tab **Authorization** di Postman -> Pilih Type **Bearer Token** -> Paste token tadi.
+    - Hasil: `200 OK`. Data user muncul.
+
+---
+
+### Ringkasan Sesi 12
+
+- [x] Menambahkan field password dengan **Bcrypt hashing**.
+- [x] Membuat fitur **Register** dan **Login** (Generate JWT).
+- [x] Membuat Middleware **JWT Verification**.
+- [x] Memproteksi endpoint sensitif sehingga hanya bisa diakses user yang login.
+
+Aplikasi Anda sekarang sudah punya sistem keamanan level standar industri.
+
+**Next Step:**
+
+Kita sudah punya fitur lengkap, database, dan security. Tapi bagaimana kita yakin kode kita tidak rusak kalau kita ubah-ubah sedikit? Test manual pakai Postman itu capek.
+
+Di **Sesi 13**, kita akan belajar **Automated Testing** pakai Jest. Kita akan menyuruh robot untuk ngetes API kita secara otomatis!

@@ -1,0 +1,343 @@
+---
+title: Database Integration dengan Prisma ORM
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+Di **Sesi 11** ini, kita akan melakukan transisi terbesar dalam seri pembelajaran ini. Kita akan membuang "buku catatan kertas" (Array in-memory) dan menggantinya dengan "brankas besi" (Database Relasional).
+
+Kita akan menggunakan **Prisma ORM**. **Prisma** adalah library modern yang memudahkan kita berinteraksi dengan database tanpa perlu menulis SQL manual yang rumit.
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Apa itu ORM (Object-Relational Mapping)?
+
+Bayangkan database itu berbicara bahasa "SQL" (SELECT \* FROM users...), sedangkan kode Node.js kita berbicara bahasa "Objects" (JavaScript).
+**ORM** adalah penerjemah di antara keduanya.
+
+- Tanpa ORM: Kita nulis query SQL manual di dalam string (rawan typo & SQL Injection).
+- Dengan ORM (Prisma): Kita panggil fungsi JavaScript `prisma.user.create()`, dan Prisma yang akan bikinkan SQL-nya buat kita.
+
+### 2. Mengapa Prisma?
+
+Prisma saat ini adalah _The New Standard_ di ekosistem Node.js/TypeScript karena:
+
+- **Type-safe:** Dia tahu persis bentuk data kita.
+- **Auto-completion:** Di VS Code, kita tinggal ketik titik `.` dan muncul semua opsinya.
+- **Migrasi Mudah:** Mengubah struktur tabel semudah mengedit satu file skema.
+
+---
+
+## B. Persiapan (Prerequisites)
+
+Untuk sesi ini, Anda **WAJIB** memiliki Database yang berjalan di komputer Anda.
+
+Saya sarankan menggunakan **PostgreSQL** (paling populer untuk Node.js) atau **MySQL**.
+
+<Aside title="Catatan" type="tip">
+
+**Jika belum ada database:**
+
+- Cara termudah adalah install **Docker Desktop** dan jalankan container Postgres.
+- Atau download installer PostgreSQL manual dari websitenya.
+
+</Aside>
+
+Pastikan Anda punya **Connection String** database Anda.
+
+Contoh: `postgresql://user:password@localhost:5432/mydb`
+
+---
+
+## C. Praktik: Integrasi Prisma
+
+### Langkah 1: Install Library Prisma
+
+Kita butuh `prisma` (CLI untuk dev) dan `@prisma/client` (Library untuk kodingan).
+
+```bash
+npm install prisma --save-dev
+npm install @prisma/client
+```
+
+### Langkah 2: Inisialisasi Prisma
+
+Jalankan perintah ini untuk membuat folder setup awal Prisma:
+
+```bash
+npx prisma init
+```
+
+Perintah ini akan membuat:
+
+1.  Folder `prisma/` berisi file `schema.prisma`.
+2.  Menambahkan variabel `DATABASE_URL` ke file `.env` Anda.
+
+### Langkah 3: Konfigurasi Koneksi Database
+
+Buka file `.env`. Cari `DATABASE_URL` dan isi dengan koneksi database lokal Anda.
+
+```env wrap
+# Contoh untuk PostgreSQL:
+DATABASE_URL="postgresql://johndoe:rahasia123@localhost:5432/belajar_api_db?schema=public"
+
+# Jika pakai MySQL, formatnya:
+# DATABASE_URL="mysql://johndoe:rahasia123@localhost:3306/belajar_api_db"
+```
+
+### Langkah 4: Desain Schema Database
+
+Buka file **`prisma/schema.prisma`**. Di sini kita mendefinisikan bentuk tabel kita. Kita akan buat model `User` yang mirip dengan data dummy kita sebelumnya.
+
+```prisma wrap
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" // Ganti 'mysql' jika pakai MySQL
+  url      = env("DATABASE_URL")
+}
+
+// Definisi Model User
+model User {
+  id        Int      @id @default(autoincrement()) // ID otomatis (1, 2, 3...)
+  name      String
+  email     String   @unique // Email tidak boleh kembar
+  city      String
+  country   String
+  createdAt DateTime @default(now()) // Mencatat kapan dibuat
+  updatedAt DateTime @updatedAt      // Mencatat kapan terakhir diedit
+}
+```
+
+### Langkah 5: Migrasi Database (Push Schema)
+
+Sekarang kita suruh Prisma untuk membuat tabel `User` di database asli berdasarkan skema di atas.
+
+```bash
+npx prisma db push
+```
+
+**Jika sukses, akan muncul pesan: "🚀 Your database is now in sync with your Prisma schema."**
+
+<Aside title="Tips" type="tip" icon="seti:default">
+
+Perintah `npx prisma studio` akan membuka dashboard GUI di browser untuk melihat isi database Anda secara visual. Coba deh!
+
+</Aside>
+
+---
+
+## D. Praktik: Refactoring DAO (Array -> Database)
+
+Ini adalah momen kebenaran. Kita akan mengubah `user.dao.js` agar tidak lagi pakai Array, tapi pakai Prisma.
+Perhatikan bahwa Service, Controller, dan Routes **TIDAK PERLU DIUBAH SAMA SEKALI** (kecuali sedikit penyesuaian `async/await`). Inilah kehebatan Layered Architecture!
+
+### Langkah 6: Setup Prisma Client
+
+Buat file **`src/config/prisma.js`** agar koneksi database bisa dipakai ulang.
+
+```javascript wrap
+import { PrismaClient } from "@prisma/client";
+
+export const prisma = new PrismaClient();
+```
+
+### Langkah 7: Tulis Ulang DAO
+
+Buka **`src/models/user.dao.js`**. Hapus semua kode Array, ganti dengan Prisma.
+
+<Aside title="PENTING">
+
+Operasi database itu _Asynchronous_ (butuh waktu). Jadi fungsi kita harus pakai `async` dan `await`.
+
+</Aside>
+
+```javascript wrap
+import { prisma } from "../config/prisma.js";
+
+// Get All Users
+const getAll = async () => {
+  return await prisma.user.findMany();
+};
+
+// Get One User
+const get = async (userId) => {
+  return await prisma.user.findUnique({
+    where: { id: userId }, // userId sudah integer dari controller
+  });
+};
+
+// Insert User
+const insert = async (details) => {
+  return await prisma.user.create({
+    data: details,
+  });
+};
+
+// Update User
+const update = async (userId, newDetails) => {
+  // Prisma akan throw error jika ID tidak ketemu saat update.
+  // Kita coba try-catch atau cek dulu.
+  try {
+    return await prisma.user.update({
+      where: { id: userId },
+      data: newDetails,
+    });
+  } catch (error) {
+    // Code P2025 artinya "Record not found" di Prisma
+    if (error.code === "P2025") return null;
+    throw error;
+  }
+};
+
+// Remove User
+const remove = async (userId) => {
+  try {
+    await prisma.user.delete({
+      where: { id: userId },
+    });
+    return true;
+  } catch (error) {
+    if (error.code === "P2025") return false; // User gak ketemu
+    throw error;
+  }
+};
+
+export default {
+  getAll,
+  get,
+  insert,
+  update,
+  remove,
+};
+```
+
+---
+
+## E. Update Layer Lain (Menambahkan Async/Await)
+
+Karena DAO sekarang _Asynchronous_ (mengembalikan `Promise`), maka Service dan Controller yang memanggilnya juga harus menunggu (`await`).
+
+### Langkah 8: Update Service (`src/services/user.service.js`)
+
+Tambahkan `async` dan `await` di setiap fungsi.
+
+```javascript wrap
+import userDao from "../models/user.dao.js";
+
+const getAllUsers = async () => {
+  return await userDao.getAll();
+};
+
+const getUser = async (id) => {
+  return await userDao.get(id);
+};
+
+const addUser = async (details) => {
+  // Contoh validasi bisnis tambahan (Cek email unik)
+  // (Nanti bisa ditambah di sini sebelum insert)
+  return await userDao.insert(details);
+};
+
+const updateUser = async (id, details) => {
+  return await userDao.update(id, details);
+};
+
+const removeUser = async (id) => {
+  return await userDao.remove(id);
+};
+
+export default { getAllUsers, getUser, addUser, updateUser, removeUser };
+```
+
+### Langkah 9: Update Controller (`src/controllers/user.controller.js`)
+
+Tambahkan `async`, `await`, dan `try-catch` (biar error database ketangkap global error handler).
+
+```javascript wrap
+import { StatusCodes } from "http-status-codes";
+import userService from "../services/user.service.js";
+
+const getAllUsers = async (req, res, next) => {
+  try {
+    const users = await userService.getAllUsers();
+    res.status(StatusCodes.OK).json(users);
+  } catch (error) {
+    next(error); // Lempar ke Global Error Handler
+  }
+};
+
+const getUser = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id);
+    const user = await userService.getUser(id);
+
+    if (user) {
+      res.status(StatusCodes.OK).json(user);
+    } else {
+      res.status(StatusCodes.NOT_FOUND).json({ message: "User not found" });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+const addUser = async (req, res, next) => {
+  try {
+    const body = req.body;
+    const newUser = await userService.addUser(body);
+    res.status(StatusCodes.CREATED).json({
+      message: "User created successfully",
+      data: newUser,
+    });
+  } catch (error) {
+    // Handle error unik dari Prisma (P2002 = Unique constraint violation / Email kembar)
+    if (error.code === "P2002") {
+      return res.status(StatusCodes.CONFLICT).json({ message: "Email already registered" });
+    }
+    next(error);
+  }
+};
+
+// ... Lakukan hal sama (async/await/try-catch) untuk updateUser dan removeUser
+
+export default { getAllUsers, getUser, addUser, updateUser, removeUser }; // (Sesuaikan exportnya)
+```
+
+Pastikan update juga fungsi `updateUser` dan `removeUser` dengan pola yang sama ya!
+
+---
+
+### Testing (Pembuktian)
+
+1.  Jalankan server: `npm run dev`.
+2.  Buka Postman.
+3.  **POST User Baru:** Kirim data.
+    - Cek responnya. ID harusnya sekarang auto-increment dari database (bukan manual lagi).
+    - Coba kirim email yang sama dua kali. Harusnya error `409 Conflict` (karena kita handle `P2002`).
+4.  **Matikan Server.**
+5.  **Nyalakan Server.**
+6.  **GET All Users.**
+    - Data harusnya **MASIH ADA**! Inilah kekuatan database persistence.
+
+---
+
+### Ringkasan Sesi 11
+
+- [x] Berhasil setup **Prisma ORM**.
+- [x] Membuat skema database relasional.
+- [x] Migrasi DAO dari Array (In-Memory) ke Prisma (Database).
+- [x] Memperbarui seluruh flow aplikasi menjadi **Asynchronous** (`async/await`).
+
+Selamat! Anda sudah resmi menjadi **Backend Developer** yang bekerja dengan database nyata.
+
+**Next Step:**
+
+Aplikasi kita sudah bisa simpan data, tapi... siapapun bisa akses, hapus, dan edit data user. Gawat!
+Di **Sesi 12**, kita akan belajar **Authentication & Authorization**. Kita akan bikin sistem Login, Register, dan memproteksi endpoint tertentu menggunakan **JWT (JSON Web Token)**.

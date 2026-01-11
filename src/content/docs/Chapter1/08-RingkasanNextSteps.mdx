@@ -2,665 +2,153 @@
 title: "Ringkasan & Next Steps"
 ---
 
-## Praktik: Yang Harus Dikerjakan
+import { FileTree } from "@astrojs/starlight/components";
 
-### Langkah 1: Review Complete Project Structure
+Sesi ini sifatnya **Review & Refactoring**. Kita tidak menambah fitur baru, tapi kita akan melihat kembali apa yang sudah kita bangun, memastikan strukturnya benar, dan memperbaiki beberapa hal kecil (misal: penanganan error yang terpusat) sebelum kita masuk ke topik "berat" di Sesi 9 dan database di Sesi 11.
 
-Pastikan struktur project Anda sudah lengkap:
+---
 
-```
-project-root/
-├── src/
-│   ├── controllers/
-│   │   └── user.controller.js
-│   ├── services/
-│   │   └── user.service.js
-│   ├── models/
-│   │   ├── user.dao.js
-│   │   └── persistence/
-│   │       └── user.data.js
-│   ├── schemas/
-│   │   └── user.schemas.js
-│   ├── routes/
-│   │   ├── main.routes.js
-│   │   └── user.routes.js
-│   └── server.js
-├── package.json
-├── .babelrc
-├── .gitignore
-└── README.md
-```
+## A. Materi: Pengetahuan & Konsep
 
-### Langkah 2: Testing Checklist Lengkap
+### 1. Global Error Handling
 
-Gunakan Insomnia/Postman untuk test semua scenarios:
+Sampai sesi 7, kalau ada error (misal JSON malformed atau code error), Express menanganinya dengan cara standar (tampil stack trace HTML di browser). Ini jelek untuk API. API harus selalu membalas dengan JSON, walaupun error.
 
-**Health Check:**
+Kita perlu membuat **Centralized Error Handler**, satu fungsi khusus di `server.js` yang menangkap _semua_ error dari controller mana pun.
 
-```
-✅ GET /v1/ping → 200 OK { status: 'up' }
-```
+### 2. Struktur Final (Fase 1)
 
-**CREATE User:**
+Mari kita cek apakah struktur folder Anda sudah sesuai dengan standar yang kita tuju.
 
-```
-✅ Valid data → 201 Created
-✅ Invalid email → 400 Bad Request
-✅ Name too short/long → 400 Bad Request
-✅ Missing required field → 400 Bad Request
-```
+<FileTree>
 
-**READ All Users:**
+- api-materi-belajar/
+  - src/
+    - config/
+    - controllers/ ⟶ user.controller.js
+    - models/ ⟶ user.dao.js
+      - persistence/ ⟶ user.data.js
+    - routes/ ⟶ main.routes.js, user.routes.js
+    - schemas/ ⟶ user.schemas.js
+    - services/ ⟶ user.service.js
+    - server.js
+  - package.json
+  - .gitignore
 
-```
-✅ Users exist → 200 OK dengan array
-✅ No users → 404 Not Found
-```
+</FileTree>
 
-**READ Single User:**
+---
 
-```
-✅ User exists → 200 OK dengan user object
-✅ User not found → 404 Not Found
-✅ Invalid ID → 400 Bad Request
-```
+## B. Praktik: Refactoring Error Handling
 
-**UPDATE User:**
+Saat ini, kalau Anda kirim JSON rusak (kurang tanda kurung kurawal tutup) ke server, server akan crash atau balikin HTML. Mari perbaiki.
 
-```
-✅ Valid update → 200 OK
-✅ User not found → 404 Not Found
-✅ Invalid data → 400 Bad Request
-```
+### Langkah 1: Buat Error Middleware
 
-**DELETE User:**
+Kita bisa taruh ini langsung di `server.js` atau buat file terpisah. Biar rapi, kita taruh di `server.js` dulu di bagian paling bawah middleware.
 
-```
-✅ User exists → 200 OK dengan message
-✅ User not found → 404 Not Found
-✅ Invalid ID → 400 Bad Request
-```
+Buka `src/server.js`:
 
-### Langkah 3: Create README Documentation
+```javascript wrap
+import express from "express";
+import helmet from "helmet";
+import mainRoutes from "./routes/main.routes.js";
 
-Buat file `README.md` untuk dokumentasi project:
+const app = express();
+const PORT = 3000;
 
-```markdown
-# Node.js REST API with Express
+app.use(helmet());
+app.use(express.json());
 
-REST API sederhana menggunakan Node.js, Express, dan layered architecture.
+app.use("/v1", mainRoutes);
 
-## Features
+app.get("/", (req, res) => {
+  res.status(200).json({
+    message: "Welcome to REST API Learning Course!",
+    version: "1.0.0",
+  });
+});
 
-- ✅ CRUD Operations untuk User
-- ✅ Schema Validation dengan Yup
-- ✅ Layered Architecture (Routes → Controller → Service → DAO)
-- ✅ Security dengan Helmet
-- ✅ ES6+ Modern JavaScript
-- ✅ API Versioning
+// === TAMBAHAN BARU: 404 Handler ===
+// Jika request masuk tapi tidak cocok dengan route manapun di atas
+app.use((req, res, next) => {
+  res.status(404).json({
+    message: "Endpoint not found. Are you lost?",
+  });
+});
 
-## Tech Stack
+// === TAMBAHAN BARU: Global Error Handler ===
+// Middleware dengan 4 parameter (err, req, res, next) dianggap error handler oleh Express
+app.use((err, req, res, next) => {
+  console.error(err.stack); // Log error di console server biar developer tau
 
-- Node.js
-- Express.js
-- Yup (validation)
-- Helmet (security)
-- Babel (ES6+ transpilation)
-- Nodemon (development)
+  // Cek apakah error dari JSON parser (misal JSON tidak valid)
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    return res.status(400).json({ message: "Bad JSON format" });
+  }
 
-## Installation
-```
+  // Default error response
+  res.status(500).json({
+    message: "Internal Server Error. Something went wrong!",
+    error: process.env.NODE_ENV === "production" ? {} : err.message, // Sembunyikan detail di production
+  });
+});
 
-# Clone repository
-
-git clone `<repository-url>`
-
-# Install dependencies
-
-npm install
-
-# Run development server
-
-npm run dev
-
-# Run production server
-
-npm start
-
-```
-
-## API Endpoints
-
-### Health Check
-```
-
-GET /v1/ping
-
-```
-
-### Users
-```
-
-POST /v1/user - Create user
-GET /v1/user/all - Get all users
-GET /v1/user/:id - Get user by ID
-PUT /v1/user/:id - Update user
-DELETE /v1/user/:id - Delete user
-
-```
-
-## Project Structure
-
-```
-
-src/
-├── controllers/ \# HTTP request/response handling
-├── services/ \# Business logic
-├── models/ \# Data access layer
-├── schemas/ \# Validation schemas
-├── routes/ \# Route definitions
-└── server.js \# Entry point
-
-```
-
-## Environment Variables
-
-```
-
-PORT=3000
-
-```
-
-## License
-
-MIT
-```
-
-### Langkah 4: Setup .gitignore
-
-Buat file `.gitignore`:
-
-```
-# Dependencies
-node_modules/
-
-# Environment variables
-.env
-.env.local
-
-# Build files
-dist/
-build/
-
-# Logs
-logs/
-*.log
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
+app.listen(PORT, () => {
+  console.log(`🚀 Server berjalan di http://localhost:${PORT}`);
+});
 ```
 
 ---
 
-## Materi: Pengetahuan \& Konsep
-
-### Complete Request-Response Flow
-
-```
-Client (Browser/Mobile App)
-    ↓
-HTTP Request (POST /v1/user)
-    ↓
-Express Server (server.js)
-    ↓
-Security Middleware (Helmet)
-    ↓
-Body Parser (express.json())
-    ↓
-Router (user.routes.js)
-    ↓
-Validation Middleware (express-yup-middleware)
-    ↓
-Controller (user.controller.js)
-    - Extract data dari request
-    - Call service layer
-    ↓
-Service Layer (user.service.js)
-    - Business logic
-    - Call DAO layer
-    ↓
-DAO Layer (user.dao.js)
-    - Data access operations
-    - Manipulate data storage
-    ↓
-Data Storage (user.data.js)
-    - In-memory array
-    ↓
-Response kembali ke Client
-    - Status code
-    - JSON data
-```
-
-### Layered Architecture Benefits
-
-**1. Separation of Concerns**
-
-- Setiap layer punya tanggung jawab spesifik
-- Mudah dipahami dan dimodifikasi
-- Tidak ada tight coupling antar layers
-
-**2. Testability**
-
-- Setiap layer bisa di-test secara isolated
-- Unit testing lebih mudah
-- Mock dependencies dengan mudah
-
-**3. Maintainability**
-
-- Perubahan di satu layer tidak affect layer lain
-- Bug easier to locate and fix
-- Code lebih organized
-
-**4. Scalability**
-
-- Mudah menambah features baru
-- Mudah refactor
-- Mudah integrate dengan services lain
-
-**5. Reusability**
-
-- Service functions bisa digunakan ulang
-- DAO functions bisa digunakan di berbagai services
-- Validation schemas bisa di-share
-
-### Key Concepts Review
-
-**1. RESTful API Design**
-
-- HTTP Methods: GET, POST, PUT, DELETE
-- Proper status codes (200, 201, 400, 404, 500)
-- Resource-based URLs (/user, /user/:id)
-- Consistent response format
-
-**2. Express.js Fundamentals**
-
-- Routing dengan Express Router
-- Middleware execution order
-- Request/Response objects
-- Error handling
-
-**3. Modern JavaScript (ES6+)**
-
-- Arrow functions
-- Destructuring
-- Spread operator
-- Template literals
-- Optional chaining
-- Import/Export modules
-
-**4. Validation**
-
-- Schema-based validation dengan Yup
-- Middleware integration
-- Error messages yang descriptive
-
-**5. Security**
-
-- Helmet untuk HTTP headers
-- Input validation
-- Proper error handling
-
-### Limitations Current Implementation
-
-**1. Data Storage**
-
-- In-memory array (data hilang saat restart)
-- No persistence
-- Not suitable for production
-
-**2. Authentication \& Authorization**
-
-- No user authentication
-- No role-based access control
-- Endpoints terbuka untuk semua
-
-**3. Error Handling**
-
-- Basic error handling
-- No centralized error handler
-- No logging
-
-**4. Testing**
-
-- No unit tests
-- No integration tests
-- Manual testing only
-
-**5. Configuration**
-
-- Hardcoded values
-- No environment-based config
-- No .env file
-
-### Next Steps untuk Production-Ready API
-
-**1. Database Integration**
-
-Install database driver dan ORM:
-
-```bash
-# PostgreSQL dengan Prisma
-npm install @prisma/client prisma
-
-# MySQL dengan Sequelize
-npm install sequelize mysql2
-
-# MongoDB dengan Mongoose
-npm install mongoose
-```
-
-Replace in-memory array dengan real database.
-
-**2. Authentication \& Authorization**
-
-Implement JWT-based authentication:
-
-```bash
-npm install jsonwebtoken bcryptjs
-```
-
-**Contoh Authentication Middleware:**
-
-```javascript
-// middleware/auth.middleware.js
-import jwt from "jsonwebtoken";
-
-export const authenticate = (req, res, next) => {
-  const token = req.header("Authorization")?.replace("Bearer ", "");
-
-  if (!token) {
-    return res.status(401).json({
-      status: "failure",
-      message: "Access denied. No token provided.",
-    });
-  }
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch (error) {
-    res.status(400).json({
-      status: "failure",
-      message: "Invalid token.",
-    });
-  }
-};
-```
-
-**Usage di Routes:**
-
-```javascript
-import { authenticate } from "../middleware/auth.middleware.js";
-
-// Protected route
-router.get("/profile", authenticate, userController.getProfile);
-```
-
-**3. Environment Configuration**
-
-Install dotenv:
-
-```bash
-npm install dotenv
-```
-
-Create `.env` file:
-
-```
-PORT=3000
-NODE_ENV=development
-JWT_SECRET=your-secret-key
-DATABASE_URL=postgresql://user:password@localhost:5432/dbname
-```
-
-Load di `server.js`:
-
-```javascript
-import dotenv from "dotenv";
-dotenv.config();
-
-const PORT = process.env.PORT || 3000;
-```
-
-**4. Logging**
-
-Install winston untuk logging:
-
-```bash
-npm install winston
-```
-
-**Setup Logger:**
-
-```javascript
-// utils/logger.js
-import winston from "winston";
-
-const logger = winston.createLogger({
-  level: "info",
-  format: winston.format.json(),
-  transports: [
-    new winston.transports.File({ filename: "error.log", level: "error" }),
-    new winston.transports.File({ filename: "combined.log" }),
-  ],
-});
-
-if (process.env.NODE_ENV !== "production") {
-  logger.add(
-    new winston.transports.Console({
-      format: winston.format.simple(),
-    })
-  );
-}
-
-export default logger;
-```
-
-**5. Error Handling Middleware**
-
-```javascript
-// middleware/error.middleware.js
-export const errorHandler = (err, req, res, next) => {
-  logger.error(err.stack);
-
-  res.status(err.status || 500).json({
-    status: "error",
-    message: err.message || "Internal Server Error",
-  });
-};
-
-// Di server.js (paling bawah)
-app.use(errorHandler);
-```
-
-**6. CORS Configuration**
-
-Install CORS:
-
-```bash
-npm install cors
-```
-
-```javascript
-import cors from "cors";
-
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
-    credentials: true,
-  })
-);
-```
-
-**7. Rate Limiting**
-
-Install express-rate-limit:
-
-```bash
-npm install express-rate-limit
-```
-
-```javascript
-import rateLimit from "express-rate-limit";
-
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-});
-
-app.use("/api/", limiter);
-```
-
-**8. Testing**
-
-Install testing frameworks:
-
-```bash
-npm install --save-dev jest supertest
-```
-
-**Example Test:**
-
-```javascript
-// __tests__/user.controller.test.js
-import request from "supertest";
-import app from "../src/server";
-
-describe("User API", () => {
-  test("GET /v1/user/all should return all users", async () => {
-    const response = await request(app).get("/v1/user/all");
-    expect(response.status).toBe(200);
-    expect(response.body.status).toBe("success");
-  });
-});
-```
-
-**9. API Documentation**
-
-Install Swagger untuk API documentation:
-
-```bash
-npm install swagger-ui-express swagger-jsdoc
-```
-
-**10. Deployment**
-
-Platform options:
-
-- **Heroku**: Simple deployment
-- **Vercel**: Serverless functions
-- **AWS EC2**: Full control
-- **DigitalOcean**: Simple VPS
-- **Railway**: Modern platform
-
-### Best Practices Summary
-
-**Code Quality:**
-
-- ✅ Consistent naming conventions
-- ✅ Proper error handling
-- ✅ Input validation
-- ✅ Code comments where needed
-- ✅ DRY principle (Don't Repeat Yourself)
-
-**Security:**
-
-- ✅ Helmet for HTTP headers
-- ✅ Input validation
-- ✅ Authentication \& Authorization (untuk production)
-- ✅ Rate limiting (untuk production)
-- ✅ CORS configuration (untuk production)
-
-**Architecture:**
-
-- ✅ Layered architecture
-- ✅ Separation of concerns
-- ✅ Dependency injection ready
-- ✅ Modular structure
-
-**Development:**
-
-- ✅ Environment-based configuration
-- ✅ Logging
-- ✅ Error handling
-- ✅ Testing
-- ✅ Documentation
-
-### Recommended Learning Path
-
-**1. Database Integration** (Next immediate step)
-
-- Learn Prisma atau Sequelize
-- Implement database migrations
-- Replace in-memory storage
-
-**2. Authentication \& Authorization**
-
-- JWT implementation
-- Password hashing dengan bcrypt
-- Role-based access control (RBAC)
-
-**3. Advanced Topics**
-
-- WebSockets untuk real-time features
-- File upload handling
-- Email notifications
-- Pagination \& filtering
-- Caching dengan Redis
-
-**4. DevOps**
-
-- Docker containerization
-- CI/CD pipelines
-- Monitoring dan logging
-- Deployment strategies
-
-### Ringkasan Sesi 1-8
-
-**Sesi 1:** Project Setup \& Babel Configuration
-**Sesi 2:** Express Server \& REST API Fundamentals
-**Sesi 3:** Layered Architecture - DAO \& Service
-**Sesi 4:** Routes \& CRUD Endpoints
-**Sesi 5:** ES6+ Features \& Best Practices
-**Sesi 6:** Schema Validation dengan Yup
-**Sesi 7:** Controller Pattern \& Security dengan Helmet
-**Sesi 8:** Ringkasan \& Next Steps (Production-Ready)
-
-**What You've Built:**
-
-- Complete REST API dengan CRUD operations
-- Layered architecture yang maintainable
-- Input validation yang secure
-- Modern JavaScript best practices
-- Security headers dengan Helmet
-- Modular dan scalable structure
-
-**What You've Learned:**
-
-- Express.js fundamentals
-- RESTful API design
-- Layered architecture pattern
-- Modern JavaScript (ES6+)
-- Validation strategies
-- Security best practices
-- Code organization
-
-Selamat! Anda telah menyelesaikan pembelajaran pembuatan REST API dengan Node.js dan Express. API yang Anda buat sudah memiliki fondasi yang solid dan siap untuk dikembangkan lebih lanjut ke arah production-ready application dengan database integration, authentication, dan deployment.
-
-<span style="display:none"></span>
+## C. Checklist Kualitas Kode (Self-Review)
+
+Coba cek kode Anda sendiri berdasarkan poin-poin ini. Jika ada yang belum, silakan perbaiki sekarang.
+
+1.  **Naming Convention:**
+    - Apakah nama file konsisten? (`user.controller.js`, `user.service.js`).
+    - Apakah nama variabel camelCase? (`const userName` bukan `user_name`).
+2.  **Validasi:**
+    - Apakah semua input user (body dan params) sudah divalidasi dengan Yup?
+    - Coba kirim ID berupa huruf ke endpoint delete, apakah ditolak dengan sopan?
+3.  **Security:**
+    - Apakah Helmet sudah terpasang di `server.js` paling atas?
+4.  **Response Format:**
+    - Apakah format JSON konsisten? Jangan kadang return `{ msg: ... }`, kadang `{ message: ... }`. Konsistensi itu kunci. (Di sesi ini kita standar pakai `message` dan `data`).
+
+---
+
+## D. Testing Error Handler Baru
+
+Mari kita coba "rusak" request kita.
+
+1.  Buka Postman.
+2.  Set method ke POST. URL: `http://localhost:3000/v1/user`.
+3.  Di Body (Raw JSON), tulis JSON yang salah (hapus satu koma atau kurung kurawal):
+    ```json
+    {
+      "name": "Budi",
+      "email": "budi@mail.com"
+    }
+    ```
+    _(Kurang koma setelah "Budi")_
+4.  **Send Request.**
+5.  **Hasil:** Sebelum ada Global Error Handler, ini mungkin return HTML panjang. Sekarang, harusnya return JSON rapi:
+    ```json
+    { "message": "Bad JSON format" }
+    ```
+
+---
+
+### Ringkasan Sesi 8
+
+- [x] Menambahkan **Global Error Handling** (404 & 500).
+- [x] Memastikan API selalu me-return **JSON**, bahkan saat error.
+- [x] Melakukan review struktur project (Fase 1 Selesai).
+
+Selamat! Anda sudah lulus Fase 1 (Fondasi) & Fase 2 (Quality). Project Anda sudah bersih, aman, dan terstruktur.
+
+**Next Step:**
+
+Kita masuk ke **Fase 3: Production Readiness**.
+Apa yang terjadi jika ada orang iseng mengirim 1 juta request per detik ke API Anda? Server pasti jebol (DDoS).

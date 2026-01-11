@@ -4,285 +4,197 @@ title: "REST API Fundamentals"
 
 import { Aside } from "@astrojs/starlight/components";
 
-## Praktik: Yang Harus Dikerjakan
+Jika di Sesi 1 kita sudah membangun "pondasi rumahnya" (struktur folder dan server dasar), di **Sesi 2** ini kita akan mempelajari "aturan mainnya".
 
-### Langkah 1: Install http-status-codes Package
-
-```bash
-npm install http-status-codes
-```
-
-### Langkah 2: Buat File Main Routes
-
-Buat file `src/routes/main.routes.js`:
-
-```javascript
-import express from "express";
-import { StatusCodes } from "http-status-codes";
-
-const router = express.Router();
-
-// Health check endpoint
-router.get("/ping", (req, res) => {
-  res.status(StatusCodes.OK).json({ status: "up" });
-});
-
-export default router;
-```
-
-### Langkah 3: Buat File User Routes
-
-Buat file `src/routes/user.routes.js`:
-
-```javascript
-import express from "express";
-import { StatusCodes } from "http-status-codes";
-
-const router = express.Router();
-
-// Placeholder endpoint
-router.post("/", (req, res) => {
-  res.status(StatusCodes.CREATED).json({
-    status: "success",
-    message: "User created",
-  });
-});
-
-router.get("/all", (req, res) => {
-  res.status(StatusCodes.OK).json({
-    status: "success",
-    users: [],
-  });
-});
-
-router.get("/:id", (req, res) => {
-  const { id } = req.params;
-  res.status(StatusCodes.OK).json({
-    status: "success",
-    user: { id },
-  });
-});
-
-export default router;
-```
-
-### Langkah 4: Update File Server dengan API Versioning
-
-Update file `src/server.js`:
-
-```diff lang="js"
-import express from "express";
-import { StatusCodes } from "http-status-codes";
-import mainRoutes from "./routes/main.routes.js";
-import userRoutes from "./routes/user.routes.js";
-
-const app = express();
-
-// middleware parsing json
-app.use(express.json());
-
-// API versioning /v1
-app.use("/v1/", mainRoutes);
-app.use("/v1/user", userRoutes);
-
-- // Endpoint sederhana
-- app.get("/", (req, res) => {
--   res.send("Hello API!");
-- });
-
-// Error handling 404 not found
-app.use((req, res) => {
-  res.status(StatusCodes.NOT_FOUND).json({
-    status: "Error",
-    message: "Endpoint not found",
-  });
-});
-
-// running server
-const PORT = 3000;
-app.listen(PORT, () => {
-  console.log(`Server running at port ${PORT}`);
-});
-```
-
-### Langkah 5: Testing dengan Insomnia/Postman
-
-Install Insomnia atau Postman, lalu test endpoint berikut:
-
-**Test 1: Health Check**
-
-```
-Method: GET
-URL: http://localhost:3000/v1/ping
-Expected Response: { "status": "up" }
-Status: 200 OK
-```
-
-**Test 2: Create User (Placeholder)**
-
-```
-Method: POST
-URL: http://localhost:3000/v1/user
-Body (JSON):
-{
-  "name": "John Doe",
-  "email": "john@example.com"
-}
-Expected Response:
-{
-  "status": "success",
-  "message": "User created"
-}
-Status: 201 Created
-```
-
-**Test 3: Get All Users**
-
-```
-Method: GET
-URL: http://localhost:3000/v1/user/all
-Expected Response: { "status": "success", "users": [] }
-Status: 200 OK
-```
-
-**Test 4: Get Single User**
-
-```
-Method: GET
-URL: http://localhost:3000/v1/user/123
-Expected Response: { "status": "success", "user": { "id": "123" } }
-Status: 200 OK
-```
+Sebelum kita menulis banyak kode, kita harus paham dulu standar komunikasi yang benar antara client dan server.
 
 ---
 
-## Materi: Pengetahuan & Konsep
+## A. Materi: Pengetahuan & Konsep
 
-### Mengapa API Versioning Penting?
+### 1. Apa itu REST API?
 
-API versioning sangat penting untuk backward compatibility ketika melakukan perubahan breaking changes.
+REST (_Representational State Transfer_) adalah gaya arsitektur standar untuk menyediakan layanan web. Bayangkan REST sebagai **menu restoran** yang baku. Tidak peduli siapa kokinya, jika pelayan bilang "Steak", dapur tahu artinya daging panggang, bukan sup.
 
-**Keuntungan API Versioning:**
+Dalam REST, kita memperlakukan segala sesuatu sebagai **Resource** (sumber daya), misalnya: `User`, `Product`, `Order`.
 
-1. **Backward Compatibility**: Client lama tetap menggunakan `/v1`, client baru bisa menggunakan `/v2`
-2. **Breaking Changes**: Perubahan major bisa dilakukan tanpa mengganggu existing clients
-3. **Maintenance**: Bisa maintain multiple versions secara bersamaan
-4. **Migration Path**: Client punya waktu untuk migrate ke version baru
+### 2. HTTP Methods (Kata Kerja)
 
-**Contoh Evolution:**
+Dalam REST, kita menggunakan _HTTP Verbs_ untuk memberi tahu server apa yang ingin kita lakukan terhadap resource tersebut.
 
-```javascript
-// Version 1 - Current
-app.use("/v1", mainRoutes);
-app.use("/v1/user", userRoutes);
+| HTTP Method | Analogi SQL | Deskripsi                                                    | Sifat                                               |
+| :---------- | :---------- | :----------------------------------------------------------- | :-------------------------------------------------- |
+| **GET**     | `SELECT`    | Mengambil data. Tidak mengubah apa pun di server.            | **Safe & Idempotent** (Aman & Konsisten)            |
+| **POST**    | `INSERT`    | Membuat data baru.                                           | **Not Idempotent** (Setiap request bikin data baru) |
+| **PUT**     | `UPDATE`    | Mengganti data lama dengan data baru secara _keseluruhan_.   | **Idempotent** (Dikirim 10x hasilnya tetap sama)    |
+| **PATCH**   | `UPDATE`    | Mengubah _sebagian_ data saja (misal: ganti password doang). | **Not Idempotent** (Tergantung implementasi)        |
+| **DELETE**  | `DELETE`    | Menghapus data.                                              | **Idempotent**                                      |
 
-// Version 2 - New features (future)
-app.use("/v2", mainRoutesV2);
-app.use("/v2/user", userRoutesV2);
-```
+### 3. HTTP Status Codes (Kode Respon)
 
-### Express Router
+Server tidak berbicara dengan bahasa manusia, tapi dengan kode angka. Kita wajib menggunakan kode yang tepat.
 
-**Express Router** adalah mini-app yang hanya handle routing, memungkinkan modularisasi routes.
+- **2xx (Success):** Berhasil.
+  - `200 OK`: Sukses umum (untuk GET/PUT).
+  - `201 Created`: Sukses membuat data baru (wajib untuk POST).
+- **4xx (Client Error):** Salah user/client.
+  - `400 Bad Request`: Input salah (misal: email kurang @).
+  - `401 Unauthorized`: Belum login.
+  - `403 Forbidden`: Login, tapi gak punya hak akses.
+  - `404 Not Found`: Resource tidak ditemukan.
+- **5xx (Server Error):** Salah kita (developer).
+  - `500 Internal Server Error`: Server meledak/crash (bug di kodingan).
 
-### Problem: Magic Numbers
+### 4. Express Router
 
-Magic numbers adalah angka yang ditulis langsung di kode tanpa penjelasan makna:
+Daripada menumpuk semua _routes_ di `server.js` (yang akan bikin pusing), Express punya fitur **Router**. Ini memungkinkan kita memecah rute ke file-file kecil berdasarkan modulnya (misal: `user.routes.js`, `product.routes.js`).
 
-```javascript
-// ❌ BAD - Magic numbers
-res.status(200).send("OK");
-res.status(201).send("Created");
-res.status(404).send("Not Found");
-```
+---
 
-**Masalah Magic Numbers:**
+## B. Praktik: Langkah demi Langkah
 
-1. **Kurang jelas**: Pembaca harus hafal arti setiap status code
-2. **Sulit maintain**: Angka tersebar di banyak tempat
-3. **Rentan typo**: Mudah salah ketik (240 vs 204)
+Kita akan membuat implementasi awal Routing agar siap diisi logika di sesi berikutnya.
 
-### Solution: http-status-codes Package
+### Langkah 1: Membuat File Routes
 
-Menggunakan constants lebih readable dan maintainable:
-
-```javascript
-// ✅ GOOD - Menggunakan constants
-import { StatusCodes } from "http-status-codes";
-
-res.status(StatusCodes.OK).send("OK"); // 200
-res.status(StatusCodes.CREATED).send("Created"); // 201
-res.status(StatusCodes.NOT_FOUND).send("Not Found"); // 404
-```
-
-### Common HTTP Status Codes
-
-| Code | Constant                | Penggunaan                             |
-| :--- | :---------------------- | :------------------------------------- |
-| 200  | `OK`                    | Request berhasil (GET, PUT, DELETE)    |
-| 201  | `CREATED`               | Resource baru dibuat (POST)            |
-| 204  | `NO_CONTENT`            | Success tanpa response body            |
-| 400  | `BAD_REQUEST`           | Request tidak valid (validation error) |
-| 401  | `UNAUTHORIZED`          | Tidak ada authentication               |
-| 403  | `FORBIDDEN`             | Tidak ada permission                   |
-| 404  | `NOT_FOUND`             | Resource tidak ditemukan               |
-| 500  | `INTERNAL_SERVER_ERROR` | Server error                           |
-
-### Body Parser Middleware
-
-Express `express.json()` adalah body parser untuk parsing JSON payload:
+Kita akan fokus pada resource `User` dulu.
+Buat file baru: `src/routes/user.routes.js`.
 
 ```javascript
-// Enable JSON body parsing
-app.use(express.json());
+// src/routes/user.routes.js
+import express from "express";
 
-// Sekarang bisa access req.body
-app.post("/user", (req, res) => {
-  const { name, email } = req.body;
-  console.log(name, email);
-});
-```
+const router = express.Router();
 
-<Aside>Tanpa middleware ini, `req.body` akan `undefined`.</Aside>
+// Definisi Route untuk User
+// Perhatikan: Kita tidak perlu menulis '/users' di sini, cukup '/'
+// karena prefix '/users' akan dipasang di server.js nanti.
 
-### Route Parameters
-
-Route parameters memungkinkan dynamic routing:
-
-```javascript
-// Define route dengan parameter
-router.get("/:id", (req, res) => {
-  const id = req.params.id; // Akses parameter dari URL
-  res.json({ userId: id });
-});
-```
-
-### Middleware Execution Order
-
-**Order middleware sangat penting**:
-
-```javascript
-// 1. Body parser (first)
-app.use(express.json());
-
-// 2. Routes
-app.use("/v1", mainRoutes);
-app.use("/v1/user", userRoutes);
-
-// 3. 404 handler (last)
-app.use((req, res) => {
-  res.status(statusCodes.NOT_FOUND).json({
-    message: "Not found",
+// 1. GET /users (Mengambil semua user)
+router.get("/", (req, res) => {
+  res.status(200).json({
+    message: "Mengambil semua data user (To be implemented)",
   });
 });
+
+// 2. POST /users (Membuat user baru)
+router.post("/", (req, res) => {
+  res.status(201).json({
+    message: "User baru berhasil dibuat (To be implemented)",
+  });
+});
+
+// 3. GET /users/:id (Mengambil 1 user spesifik)
+// :id adalah dynamic parameter
+router.get("/:id", (req, res) => {
+  const userId = req.params.id;
+  res.status(200).json({
+    message: `Mengambil user dengan ID: ${userId} (To be implemented)`,
+  });
+});
+
+export default router;
 ```
 
-### Endpoint /ping
+### Langkah 2: Membuat Main Routes (Router Hub)
 
-Berguna untuk monitoring apakah API masih running. Automation tools bisa ping API setiap menit untuk health checking.
+Agar rapi, kita buat satu file utama yang menampung semua routes aplikasi kita. Ini berguna untuk _versioning_ API (misal `v1`, `v2`).
 
-### Kenapa Butuh Testing Tools?
+Buat file baru: `src/routes/main.routes.js`.
 
-Browser hanya bisa test HTTP GET secara langsung. Untuk method lain (POST, PUT, DELETE), kita butuh tools khusus seperti **Insomnia** atau **Postman**.
+```javascript
+// src/routes/main.routes.js
+import express from "express";
+import userRoutes from "./user.routes.js"; // Import route user yang tadi dibuat
 
-**Next Step:** Sesi 3 akan membahas Layered Architecture dengan DAO Pattern dan Service Layer untuk implementasi business logic yang proper.
+const router = express.Router();
+
+// Daftarkan route user di sini
+// Semua route di dalam userRoutes akan diawali dengan /user
+router.use("/user", userRoutes);
+
+// Di masa depan bisa tambah:
+// router.use('/product', productRoutes);
+// router.use('/order', orderRoutes);
+
+export default router;
+```
+
+### Langkah 3: Menghubungkan ke Server Utama
+
+Sekarang kita hubungkan `main.routes.js` ke `server.js` kita. Kita juga akan menerapkan prefix `/v1` untuk _API Versioning_.
+
+Buka dan edit `src/server.js`:
+
+```javascript
+// src/server.js
+import express from "express";
+import mainRoutes from "./routes/main.routes.js"; // <-- Import Main Routes
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+// --- ROUTES ---
+// Kita pasang prefix '/v1' di sini.
+// Artinya semua request harus diawali http://localhost:3000/v1/...
+app.use("/v1", mainRoutes);
+
+// Health Check
+app.get("/", (req, res) => {
+  res.status(200).json({
+    message: "Welcome to REST API Learning Course!",
+    version: "1.0.0",
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`🚀 Server berjalan di http://localhost:${PORT}`);
+});
+```
+
+### Langkah 4: Testing Endpoints
+
+Ayo kita tes apakah routing kita sudah benar. Pastikan server menyala (`npm run dev`).
+
+Gunakan **Postman**, **Insomnia**, atau **Thunder Client (VS Code Extension)**. Jangan pakai browser biasa karena browser hanya mudah untuk GET, tapi susah untuk POST.
+
+**Skenario Test:**
+
+1.  **Test GET All Users**
+    - **Method:** GET
+    - **URL:** `http://localhost:3000/v1/user`
+    - **Ekspektasi Output:**
+      ```json
+      { "message": "Mengambil semua data user (To be implemented)" }
+      ```
+
+2.  **Test POST Create User**
+    - **Method:** POST
+    - **URL:** `http://localhost:3000/v1/user`
+    - **Ekspektasi Output:** Status `201 Created`
+      ```json
+      { "message": "User baru berhasil dibuat (To be implemented)" }
+      ```
+
+3.  **Test GET Single User**
+    - **Method:** GET
+    - **URL:** `http://localhost:3000/v1/user/123`
+    - **Ekspektasi Output:**
+      ```json
+      { "message": "Mengambil user dengan ID: 123 (To be implemented)" }
+      ```
+
+### Ringkasan Sesi 2
+
+- [x] Memahami konsep REST (Resource, Methods, Status Codes).
+- [x] Memahami Express Router untuk memecah kode routing.
+- [x] Menerapkan API Versioning sederhana (`/v1`).
+- [x] Membuat _skeleton_ endpoints untuk User.
+
+---
+
+**Next Step:** Saat ini endpoint kita masih "dummy" (kosong).
+
+Di **Sesi 3: Layered Architecture - DAO & Service**, kita akan mulai membuat logika penyimpanan data yang sebenarnya menggunakan _fake database_ (Array) dan pola arsitektur yang bersih.

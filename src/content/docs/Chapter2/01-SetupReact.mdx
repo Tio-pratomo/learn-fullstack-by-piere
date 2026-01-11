@@ -1,0 +1,652 @@
+---
+title: Setup React Client dengan Vite
+---
+
+## Materi: Pengetahuan & Konsep
+
+### Tujuan Sesi
+
+Pada akhir sesi ini, Anda akan:
+
+- Memahami mengapa Vite dipilih sebagai build tool dibanding Create React App (CRA)
+- Berhasil membuat project React + Vite dari awal
+- Memahami struktur folder dan file yang dibuat Vite
+- Menjalankan development server dan melihat perubahan real-time
+- Membuat komponen React pertama dan mengintegrasikannya ke aplikasi
+
+---
+
+### 1. Apa itu Vite?
+
+**Vite** adalah build tool dan development server modern yang dirancang untuk aplikasi frontend, khususnya React, Vue, dan Svelte. Vite adalah singkatan dari kata Prancis "vite" yang berarti "cepat".
+
+**Fitur utama Vite:**
+
+- **Native ES Modules (ESM):** Vite menggunakan native browser ES modules, sehingga tidak perlu bundling di tahap development. Ini membuat dev server sangat cepat.
+- **Hot Module Replacement (HMR):** Ketika Anda menyimpan file, perubahan langsung tampil di browser tanpa refresh halaman penuh.
+- **Production Build dengan Rollup:** Saat production build, Vite menggunakan Rollup untuk optimasi bundle yang sangat efisien.
+- **Zero Config:** Vite bekerja out-of-the-box tanpa konfigurasi rumit, meskipun Anda bisa customize kalau diperlukan.
+
+---
+
+### 2. Kenapa Vite daripada Create React App (CRA)?
+
+#### Kecepatan Development
+
+**Create React App (CRA):**
+
+- Dev server memerlukan bundling pada setiap perubahan file
+- Waktu tunggu untuk melihat perubahan bisa beberapa detik (semakin besar project, semakin lambat)
+- Hot reloading bekerja, tapi dengan latency yang terasa
+
+**Vite:**
+
+- Menggunakan native browser ES modules tanpa bundling
+- Perubahan file terlihat dalam hitungan milidetik
+- HMR-nya jauh lebih responsif dan preserves application state
+
+#### Konfigurasi
+
+**Create React App:**
+
+- Opsi konfigurasi terbatas untuk pemula
+- Jika butuh custom config, perlu `eject` (tidak bisa di-revert)
+
+**Vite:**
+
+- Configuration by convention dengan sensible defaults
+- Flexible dan mudah dikustomisasi via `vite.config.js`
+- Tidak perlu eject untuk customize
+
+#### Ukuran Bundle
+
+**Create React App:**
+
+- Bundle yang dihasilkan lebih besar karena webpack dan konfigurasinya
+
+**Vite:**
+
+- Bundle yang dihasilkan lebih kecil berkat Rollup dan optimasi modern
+- Lazy loading dan code splitting otomatis lebih baik
+
+#### Kapan CRA masih relevan?
+
+CRA masih bagus untuk:
+
+- Team yang sudah familiar dengan ekosistemnya
+- Project yang tidak butuh kecepatan development extreme
+- Corporate environment yang butuh dokumentasi resmi React
+
+---
+
+### 3. Struktur Project Backend + Frontend
+
+Kita akan mempertahankan struktur yang logis: satu root repository yang berisi backend dan frontend dalam folder terpisah.
+
+```
+root-project/
+├── api-materi-belajar/          # Backend (Express / Node.js)
+│   ├── server.js
+│   ├── package.json
+│   └── ...
+└── client/              # Frontend (React + Vite)
+    ├── src/
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js
+    └── ...
+```
+
+**Keuntungan struktur ini:**
+
+- Mudah untuk manajemen monorepo (satu repository untuk semua)
+- Backend dan frontend bisa dijalankan bersamaan di terminal terpisah
+- Memudahkan deployment dan version control
+
+---
+
+### 4. Node.js dan npm
+
+Sebelum memulai, pastikan Anda sudah install:
+
+- **Node.js** (versi LTS 18+): Download dari https://nodejs.org
+- **npm** (biasanya sudah included dengan Node.js)
+
+Cek versi:
+
+```bash
+node --version    # Contoh: v18.17.0
+npm --version     # Contoh: 9.6.7
+```
+
+---
+
+### 5. Perintah Dasar Vite untuk React
+
+Vite sekarang direkomendasikan dengan perintah unified:
+
+```bash
+npm create vite@latest
+```
+
+**Atau langsung dengan nama project:**
+
+```bash
+npm create vite@latest client
+```
+
+Perintah ini akan:
+
+1. Menampilkan prompt untuk memilih framework (React, Vue, Svelte, dll)
+2. Menampilkan prompt untuk memilih variant (JavaScript, TypeScript, SWC)
+3. Membuat folder dengan struktur project siap pakai
+4. Memberikan instruksi untuk install dependency dan menjalankan dev server
+
+---
+
+### 6. JavaScript ES6 Syntax yang Digunakan
+
+Dalam project ini, kita akan menggunakan JavaScript modern (ES6+):
+
+**Arrow Functions (Panah Fungsi):**
+
+```javascript
+// ES5 (lama)
+function greet(name) {
+  return "Hello, " + name;
+}
+
+// ES6 (modern)
+const greet = (name) => {
+  return `Hello, ${name}`;
+};
+
+// Arrow function yang lebih ringkas
+const greet = (name) => `Hello, ${name}`;
+```
+
+**Template Literals (String Interpolation):**
+
+```javascript
+const name = "John";
+const message = `Hello, ${name}!`; // Modern
+// Bukan: "Hello, " + name + "!"; (cara lama)
+```
+
+**Destructuring:**
+
+```javascript
+// Object destructuring
+const user = { name: "John", age: 30 };
+const { name, age } = user; // name = "John", age = 30
+
+// Import destructuring
+import { useState, useEffect } from "react";
+```
+
+**Export Default:**
+
+```javascript
+// Modern React component
+export default function App() {
+  return <h1>Hello</h1>;
+}
+```
+
+---
+
+### 7. JSX: JavaScript + XML
+
+JSX adalah syntax yang memungkinkan kita menulis HTML-like syntax di dalam JavaScript. Browser tidak mengerti JSX, jadi perlu di-compile ke JavaScript biasa oleh Vite.
+
+```jsx
+// JSX (apa yang kita tulis)
+const element = <h1>Hello, World!</h1>;
+
+// JavaScript biasa (setelah di-compile)
+// const element = React.createElement("h1", null, "Hello, World!");
+```
+
+**Kenapa JSX berguna:**
+
+- Lebih readable daripada `React.createElement()`
+- Terlihat seperti HTML, jadi familiar untuk developer web
+
+**Penting:** Dalam JSX, gunakan `className` bukan `class`:
+
+```jsx
+// ✓ Benar
+<div className="container">
+  <h1>Title</h1>
+</div>
+
+// ✗ Salah (class adalah reserved keyword di JavaScript)
+<div class="container">
+  <h1>Title</h1>
+</div>
+```
+
+---
+
+## Praktik: Setup Step-by-Step React Client dengan Vite
+
+### Langkah 1: Persiapan Terminal
+
+Buka terminal/command prompt dan navigasi ke folder root project (tempat folder `api-materi-belajar` berada):
+
+```bash
+cd /path/to/root-project
+```
+
+Verifikasi struktur Anda:
+
+```bash
+ls -la   # atau 'dir' di Windows
+```
+
+Seharusnya terlihat folder `api-materi-belajar` (backend).
+
+---
+
+### Langkah 2: Buat Project React dengan Vite
+
+Jalankan perintah Vite scaffolder:
+
+```bash
+npm create vite@latest client
+```
+
+**Ikuti prompt yang muncul:**
+
+1. **Project name:** (otomatis akan terisi `client`, tekan Enter)
+
+   ```
+   ✔ Project name: › client
+   ```
+
+2. **Select a framework:** Gunakan arrow key untuk memilih `React`
+
+   ```
+   ✔ Select a framework: › React
+   ```
+
+3. **Select a variant:** Pilih `react` (JavaScript) untuk kesederhanaan
+
+   ```
+   ✔ Select a variant: › react
+   ```
+
+   **Opsi variant:**
+   - `react` – JavaScript biasa (pilih ini)
+   - `react-ts` – TypeScript (lebih strict tapi powerful)
+   - `react-swc` – JavaScript dengan SWC compiler (lebih cepat tapi less common)
+
+Setelah selesai, Vite akan menampilkan:
+
+```
+Done. Now run:
+
+  cd client
+  npm install
+  npm run dev
+```
+
+---
+
+### Langkah 3: Install Dependency
+
+Masuk ke folder `client` dan install semua dependency:
+
+```bash
+cd client
+npm install
+```
+
+Proses ini akan:
+
+- Membaca file `package.json` yang dibuat Vite
+- Download semua dependency (React, React-DOM, Vite, dll) ke folder `node_modules`
+- Buat file `package-lock.json` untuk lock versi exact dependency
+
+**Estimasi waktu:** 1-5 menit tergantung kecepatan internet.
+
+---
+
+### Langkah 4: Jalankan Development Server
+
+Masih dari folder `client`, jalankan:
+
+```bash
+npm run dev
+```
+
+Output yang muncul:
+
+```
+VITE v5.0.0  ready in 234 ms
+
+➜  Local:   http://localhost:5173/
+➜  press h to show help
+```
+
+Buka browser dan kunjungi `http://localhost:5173/` (atau copy-paste URL dari terminal).
+
+Anda akan melihat halaman React default dari Vite dengan logo React dan beberapa tombol.
+
+---
+
+### Langkah 5: Pahami Struktur Folder yang Dibuat Vite
+
+Struktur folder `client` sekarang:
+
+```
+client/
+├── index.html              # File HTML utama (entry point)
+├── package.json            # Dependency dan script project
+├── package-lock.json       # Lock file untuk dependency versions
+├── vite.config.js          # Konfigurasi Vite (bisa dibiarkan default)
+├── node_modules/           # Folder berisi semua dependency
+├── public/                 # Static assets (opsional)
+└── src/
+    ├── main.jsx            # Entry point JavaScript (di-include di index.html)
+    ├── App.jsx             # Root component utama
+    ├── App.css             # Styling untuk App
+    ├── index.css           # Global styling
+    └── assets/
+        └── react.svg       # Logo React
+```
+
+**File penting:**
+
+- **`index.html`**: File HTML yang dirender browser. Perhatikan ada `<div id="root"></div>` – di sinilah React akan mount.
+- **`src/main.jsx`**: File JavaScript entry point yang di-import di `index.html`.
+- **`src/App.jsx`**: Komponen React root yang ditampilkan di halaman.
+- **`vite.config.js`**: Konfigurasi build tool (bisa dibiarkan default untuk sekarang).
+
+---
+
+### Langkah 6: Bersihkan Boilerplate Default
+
+File template Vite berisi demo code yang tidak kita butuh. Kita akan menyederhanakan.
+
+#### 6.1. Edit `src/App.jsx`
+
+Buka file `src/App.jsx` dan ganti isinya:
+
+```jsx
+// src/App.jsx
+export default function App() {
+  return (
+    <div>
+      <h1>Client React (Vite) - User Management</h1>
+      <p>Frontend ini akan terhubung ke API backend untuk mengelola user.</p>
+    </div>
+  );
+}
+```
+
+**Penjelasan:**
+
+- `export default function App()` – Membuat function component bernama App dan langsung export sebagai default
+- `return (...)` – JSX yang akan di-render ke browser
+- Hapus semua import yang tidak perlu (logo, CSS demo, dll)
+
+Simpan file (Ctrl+S).
+
+Perhatikan di browser: halaman akan otomatis reload (HMR Vite bekerja) dan menampilkan teks baru Anda.
+
+#### 6.2. Edit `src/App.css` (opsional)
+
+Hapus atau kosongkan file `src/App.css` kalau tidak dibutuhkan, atau biarkan aja untuk sekarang.
+
+#### 6.3. Verifikasi `src/main.jsx` sudah minimal
+
+Buka file `src/main.jsx` dan pastikan seperti ini:
+
+```jsx
+// src/main.jsx
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App.jsx";
+import "./index.css";
+
+ReactDOM.createRoot(document.getElementById("root")).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+```
+
+**Penjelasan:**
+
+- Import `React` dan `ReactDOM` dari package-nya
+- Import komponen `App` yang baru dibuat
+- Import global CSS (`index.css`)
+- `ReactDOM.createRoot()` – Membuat React root di elemen HTML dengan id `root`
+- `<React.StrictMode>` – Wrapper untuk menonjolkan potensi masalah (hanya di development)
+
+---
+
+### Langkah 7: Buat Folder `components`
+
+Dalam folder `src`, buat folder baru bernama `components`:
+
+```bash
+# Dari folder client
+mkdir src/components
+```
+
+Struktur sekarang:
+
+```
+src/
+├── components/          # Folder untuk komponenvariabel-variabel user
+├── App.jsx
+├── App.css
+├── main.jsx
+├── index.css
+└── assets/
+```
+
+**Kenapa folder `components`?**
+
+- Organisasi kode yang baik: semua reusable component berkumpul di satu tempat
+- Mudah di-scale: ketika jumlah component bertambah, tetap terorganisir
+- Best practice di industri React
+
+---
+
+### Langkah 8: Buat Komponen Pertama `ListUsers.jsx`
+
+Dalam folder `src/components`, buat file baru `ListUsers.jsx`:
+
+```jsx
+// src/components/ListUsers.jsx
+export default function ListUsers() {
+  return (
+    <div>
+      <h2>Daftar User</h2>
+      <p>Nanti di sini kita akan memanggil API backend untuk menampilkan list user.</p>
+    </div>
+  );
+}
+```
+
+**Penjelasan:**
+
+- Komponen sederhana yang menampilkan heading dan paragraf
+- Dijadikan `export default` agar bisa di-import di file lain
+- Folder `components` adalah tempat untuk komponen yang reusable
+
+---
+
+### Langkah 9: Import Komponen di `App.jsx`
+
+Buka `src/App.jsx` dan update untuk menggunakan komponen `ListUsers`:
+
+```jsx
+// src/App.jsx
+import ListUsers from "./components/ListUsers.jsx";
+
+export default function App() {
+  return (
+    <div>
+      <h1>Client React (Vite) - User Management</h1>
+      <ListUsers />
+    </div>
+  );
+}
+```
+
+**Penjelasan:**
+
+- `import ListUsers from "./components/ListUsers.jsx"` – Import komponen dari folder `components`
+- `<ListUsers />` – Render komponen di JSX (seperti custom HTML tag)
+- Path relatif: `./components/ListUsers.jsx` dimulai dari lokasi file `App.jsx`
+
+Simpan file.
+
+Di browser, Anda akan melihat:
+
+```
+Client React (Vite) - User Management
+
+Daftar User
+Nanti di sini kita akan memanggil API backend untuk menampilkan list user.
+```
+
+---
+
+### Langkah 10: Verifikasi HMR (Hot Module Replacement) Bekerja
+
+Coba edit file `src/components/ListUsers.jsx`:
+
+```jsx
+// src/components/ListUsers.jsx
+export default function ListUsers() {
+  return (
+    <div>
+      <h2>Daftar User 👥</h2>
+      <p>Data user akan ditampilkan di sini setelah terhubung dengan API.</p>
+    </div>
+  );
+}
+```
+
+Simpan file (Ctrl+S).
+
+**Tanpa reload browser manual**, Anda akan lihat perubahan langsung di browser. Ini adalah HMR Vite yang membuat development jauh lebih cepat!
+
+---
+
+### Langkah 11: Persiapkan Backend untuk Testing
+
+Pastikan backend API (`api-materi-belajar`) sudah running. Di terminal lain (tab atau window baru):
+
+```bash
+cd ../api-materi-belajar
+npm start
+```
+
+Backend biasanya berjalan di `http://localhost:4000` atau port lain sesuai konfigurasi.
+
+---
+
+## Tips & Best Practices
+
+### 1. File Extension `.jsx` vs `.js`
+
+- **`.jsx`** – Gunakan untuk file yang berisi JSX (React component)
+- **`.js`** – Gunakan untuk file JavaScript biasa tanpa JSX
+
+Vite bisa handle keduanya, tapi `.jsx` membantu team member dan tooling mengerti file berisi React.
+
+### 2. Naming Convention
+
+- **Component files:** `PascalCase` (contoh: `ListUsers.jsx`, `UserCard.jsx`)
+- **Non-component files:** `camelCase` atau `kebab-case` (contoh: `utils.js`, `api-call.js`)
+
+```javascript
+// ✓ Benar
+import ListUsers from "./components/ListUsers.jsx";
+
+// ✗ Kurang ideal
+import listUsers from "./components/listUsers.jsx";
+```
+
+### 3. Import Path
+
+Gunakan relative path dengan `./` atau `../`:
+
+```javascript
+// ✓ Benar (relative)
+import App from "./App.jsx";
+import ListUsers from "./components/ListUsers.jsx";
+
+// ✗ Tidak akan jalan
+import App from "App.jsx";
+```
+
+### 4. Menyimpan Progress
+
+Gunakan Git untuk version control:
+
+```bash
+# Inisialisasi Git (jika belum)
+git init
+
+# Tambah semua file
+git add .
+
+# Commit pertama
+git commit -m "Initial setup: Create React Vite project"
+```
+
+---
+
+## Common Issues & Troubleshooting
+
+### Issue: `npm: command not found`
+
+**Solusi:** Node.js dan npm belum ter-install. Download dari https://nodejs.org dan install.
+
+### Issue: Port 5173 sudah digunakan
+
+**Solusi:** Port sudah terpakai oleh process lain. Vite akan secara otomatis coba port berikutnya (5174, 5175, dll), atau kill process yang pakai port tersebut.
+
+### Issue: File tidak di-auto-reload di browser
+
+**Solusi:**
+
+1. Pastikan dev server masih running (`npm run dev`)
+2. Refresh browser manual (F5 atau Cmd+R)
+3. Bersihkan browser cache (Ctrl+Shift+Delete atau Cmd+Shift+Delete)
+
+### Issue: `Cannot find module './components/ListUsers.jsx'`
+
+**Solusi:** Pastikan:
+
+- File `ListUsers.jsx` benar-benar ada di folder `src/components`
+- Path import benar: `./components/ListUsers.jsx`
+- Spelling dan capitalization cocok
+
+---
+
+## Ringkasan Sesi 1
+
+Anda telah berhasil:
+
+1. ✅ Memahami mengapa Vite dipilih (cepat, modern, fleksibel)
+2. ✅ Membuat project React + Vite dari scratch
+3. ✅ Menjalankan development server dan melihat HMR bekerja
+4. ✅ Membuat komponen React pertama (`ListUsers.jsx`)
+5. ✅ Mengorganisir project dengan folder `components`
+6. ✅ Memahami alur import/export di React modern
+
+**Di sesi berikutnya**, kita akan:
+
+- Install library untuk HTTP request (Axios)
+- Install Bootstrap untuk styling
+- Membuat komponen `ListUsers` yang benar-benar fetch data dari backend API
+
+Selamat! Anda sudah siap untuk menjadi React developer yang modern.

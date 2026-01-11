@@ -2,1076 +2,174 @@
 title: "Logging, Environment Variables & Final Wrap-Up"
 ---
 
-## Praktik: Yang Harus Dikerjakan
+import { Aside } from "@astrojs/starlight/components";
 
-### Langkah 1: Setup Environment Variables dengan dotenv
+Di **Sesi 10** ini, kita akan melengkapi dua elemen krusial yang membuat sebuah aplikasi backend siap dijalankan di environment yang serius (bukan cuma di laptop developer).
 
-Install dotenv package:
+---
+
+## Materi: Pengetahuan & Konsep
+
+### 1. Masalah dengan `console.log`
+
+Banyak pemula menggunakan `console.log(err)` untuk debugging. Ini buruk untuk production karena:
+
+- **Synchronous & Lambat:** `console.log` di Node.js bisa memblokir _event loop_, yang berarti server berhenti sejenak saat menulis log.
+- **Tidak Terstruktur:** Outputnya hanya teks biasa. Sulit di-filter atau dicari (misal: "tampilkan semua error hari ini").
+- **Solusi:** Gunakan Logger Library seperti **Pino** atau **Winston**. Di sini kita pakai **Pino** karena terkenal sangat cepat (low overhead) dan outputnya berupa JSON (structured logging).
+
+### 2. Environment Variables (`.env`)
+
+Jangan pernah menaruh rahasia (password database, API Key, Port number) langsung di dalam kode (`hardcoding`).
+Jika kode itu di-push ke GitHub, rahasia kamu bocor ke publik.
+
+- **Solusi:** Gunakan file `.env` yang tidak di-commit ke Git.
+- Library `dotenv` akan membaca file ini dan memasukkannya ke `process.env`.
+
+---
+
+## Praktik: Setup Config & Logger
+
+### Langkah 1 - Install Library
+
+Kita butuh `dotenv` untuk config dan `pino` untuk logging.
 
 ```bash
-npm install dotenv
+npm install dotenv pino pino-pretty
 ```
 
-Buat file `.env` di root project:
+<Aside title="Catatan">
 
-```bash
-# .env
-NODE_ENV=development
+**`pino-pretty`** digunakan agar log JSON terlihat rapi/berwarna saat development saja.
+
+</Aside>
+
+### Langkah 2 - Buat File `.env`
+
+Buat file bernama `.env` di **root folder** project (sejajar dengan `package.json`).
+
+```env
+# Server Config
 PORT=3000
-LOG_LEVEL=info
-
-# Rate Limiting
-RATE_LIMIT_WINDOW_MS=900000
-RATE_LIMIT_MAX_REQUESTS=100
-
-# API Configuration
-API_VERSION=v1
-```
-
-Buat file `.env.example` untuk documentation:
-
-```bash
-# .env.example
 NODE_ENV=development
-PORT=3000
-LOG_LEVEL=info
-RATE_LIMIT_WINDOW_MS=900000
-RATE_LIMIT_MAX_REQUESTS=100
-API_VERSION=v1
+
+# Security
+RATE_LIMIT_WINDOW=15
+RATE_LIMIT_MAX=100
 ```
 
-### Langkah 2: Setup Pino Logger (Production-Ready)
+<Aside title="Penting">
 
-Install Pino untuk structured logging:
+Pastikan `.env` sudah masuk ke dalam file `.gitignore`!
 
-```bash
-npm install pino pino-pretty
+</Aside>
+
+### Langkah 3 - Setup Config Terpusat
+
+Biar rapi, kita buat satu file untuk memuat dan memvalidasi konfigurasi.
+
+Buat file: **`src/config/config.js`**
+
+```js wrap
+import dotenv from "dotenv";
+dotenv.config(); // Load .env file
+
+export const config = {
+  port: process.env.PORT || 3000,
+  env: process.env.NODE_ENV || "development",
+  rateLimit: {
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW) * 60 * 1000 || 15 * 60 * 1000,
+    max: parseInt(process.env.RATE_LIMIT_MAX) || 100,
+  },
+};
 ```
 
-Buat file `src/config/logger.js`:
+### Langkah 4 - Setup Pino Logger
 
-```javascript
-// src/config/logger.js
+Buat file: **`src/config/logger.js`**
+
+```js wrap
 import pino from "pino";
+import { config } from "./config.js";
 
-const isDevelopment = process.env.NODE_ENV === "development";
-
-// Logger configuration
 const logger = pino({
-  level: process.env.LOG_LEVEL || "info",
-
-  // Pretty print untuk development
-  transport: isDevelopment
-    ? {
-        target: "pino-pretty",
-        options: {
-          colorize: true,
-          translateTime: "SYS:standard",
-          ignore: "pid,hostname",
-        },
-      }
-    : undefined,
-
-  // Base fields untuk semua logs
-  base: {
-    env: process.env.NODE_ENV,
-    version: process.env.API_VERSION || "v1",
-  },
-
-  // Timestamp format
-  timestamp: pino.stdTimeFunctions.isoTime,
-
-  // Serializers untuk format consistent
-  serializers: {
-    req: (req) => ({
-      id: req.id,
-      method: req.method,
-      url: req.url,
-      query: req.query,
-      params: req.params,
-    }),
-    res: (res) => ({
-      statusCode: res.statusCode,
-    }),
-    err: pino.stdSerializers.err,
-  },
+  level: config.env === "development" ? "debug" : "info",
+  transport:
+    config.env === "development"
+      ? {
+          target: "pino-pretty",
+          options: {
+            colorize: true,
+          },
+        }
+      : undefined, // Di production, biarkan format JSON asli biar cepat
 });
 
-export default logger;
+export const log = logger;
 ```
 
-### Langkah 3: Create HTTP Logger Middleware
+### Langkah 5 - Integrasi ke Server
 
-Buat file `src/middleware/httpLogger.js`:
+Sekarang kita ganti `console.log` di `server.js` dengan logger canggih kita.
 
-```javascript
-// src/middleware/httpLogger.js
-import logger from "../config/logger.js";
+Edit **`src/server.js`** :
 
-// Request ID generator
-let requestId = 0;
-const generateRequestId = () => `req-${Date.now()}-${++requestId}`;
-
-// HTTP Logger Middleware
-export const httpLogger = (req, res, next) => {
-  // Generate unique request ID
-  req.id = generateRequestId();
-
-  // Start time untuk measuring response time
-  const startTime = Date.now();
-
-  // Log incoming request
-  logger.info({
-    req,
-    msg: "Incoming request",
-  });
-
-  // Capture original end function
-  const originalEnd = res.end;
-
-  // Override end function untuk log response
-  res.end = function (...args) {
-    // Calculate response time
-    const responseTime = Date.now() - startTime;
-
-    // Log response
-    logger.info({
-      req,
-      res,
-      responseTime,
-      msg: "Request completed",
-    });
-
-    // Call original end
-    originalEnd.apply(this, args);
-  };
-
-  next();
-};
-
-// Error logger middleware
-export const errorLogger = (err, req, res, next) => {
-  logger.error({
-    req,
-    err,
-    msg: "Request error",
-  });
-
-  next(err);
-};
-```
-
-### Langkah 4: Update Server dengan Environment Variables \& Logger
-
-Update `src/server.js`:
-
-```javascript
-// src/server.js
-import "dotenv/config"; // Load environment variables
+```js wrap
 import express from "express";
 import helmet from "helmet";
-import mainRoutes from "./routes/main.routes.js";
-import userRoutes from "./routes/user.routes.js";
+import compression from "compression";
 import { generalLimiter } from "./middleware/rateLimiter.js";
-import { compressionMiddleware } from "./middleware/compression.js";
-import { httpLogger, errorLogger } from "./middleware/httpLogger.js";
-import logger from "./config/logger.js";
+import mainRoutes from "./routes/main.routes.js";
+
+// Import Config & Logger baru
+import { config } from "./config/config.js";
+import { log } from "./config/logger.js"; // <-- Logger Pino
 
 const app = express();
 
-// 1. Security
 app.use(helmet());
-
-// 2. Compression
-app.use(compressionMiddleware);
-
-// 3. HTTP Logging
-app.use(httpLogger);
-
-// 4. Body parser
+app.use(compression());
 app.use(express.json());
-
-// 5. Rate limiting
 app.use(generalLimiter);
 
-// 6. Routes
-app.use(`/${process.env.API_VERSION}`, mainRoutes);
-app.use(`/${process.env.API_VERSION}/user`, userRoutes);
-
-// 7. 404 handler
-app.use((req, res) => {
-  logger.warn({ req, msg: "Endpoint not found" });
-  res.status(404).json({
-    status: "error",
-    message: "Endpoint not found",
-  });
+// Middleware Log Request Masuk (Opsional, biar kelihatan trafik)
+app.use((req, res, next) => {
+  log.info(`Incoming Request: ${req.method} ${req.url}`);
+  next();
 });
 
-// 8. Error logger
-app.use(errorLogger);
+app.use("/v1", mainRoutes);
 
-// 9. Error handler
+// Global Error Handler dengan Logger
 app.use((err, req, res, next) => {
-  res.status(err.status || 500).json({
-    status: "error",
-    message: err.message || "Internal Server Error",
-  });
+  log.error({ err }, "Terjadi Error di Server"); // Log error lengkap dengan stack trace
+  res.status(500).json({ message: "Internal Server Error" });
 });
 
-// Start server
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  logger.info({
-    port: PORT,
-    env: process.env.NODE_ENV,
-    msg: "Server started successfully",
-  });
+// Gunakan config.port dari .env
+app.listen(config.port, () => {
+  log.info(`🚀 Server berjalan di http://localhost:${config.port} [Environment: ${config.env}]`);
 });
-
-export default app;
 ```
-
-### Langkah 5: Setup Git Version Control
-
-Initialize Git repository:
-
-```bash
-# Initialize git
-git init
-
-# Add .gitignore
-cat > .gitignore << EOF
-# Dependencies
-node_modules/
-
-# Environment variables
-.env
-.env.local
-.env.*.local
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-pnpm-debug.log*
-
-# Build files
-dist/
-build/
-
-# OS files
-.DS_Store
-Thumbs.db
-*.swp
-*.swo
-
-# IDE
-.vscode/
-.idea/
-*.sublime-project
-*.sublime-workspace
-
-# Testing
-coverage/
-.nyc_output/
-
-# Temporary files
-tmp/
-temp/
-EOF
-
-# Initial commit
-git add .
-git commit -m "Initial commit: Node.js REST API with Express"
-```
-
-### Langkah 6: Create Production Scripts
-
-Update `package.json`:
-
-```json
-{
-  "name": "nodejs-rest-api",
-  "version": "1.0.0",
-  "description": "REST API with Node.js and Express",
-  "type": "module",
-  "main": "src/server.js",
-  "scripts": {
-    "dev": "nodemon --exec babel-node src/server.js",
-    "start": "node src/server.js",
-    "build": "babel src -d dist",
-    "serve": "node dist/server.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "lint": "eslint src/**/*.js",
-    "format": "prettier --write \"src/**/*.js\""
-  },
-  "keywords": ["nodejs", "express", "rest-api"],
-  "author": "Your Name",
-  "license": "MIT",
-  "dependencies": {
-    "compression": "^1.7.4",
-    "dotenv": "^16.3.1",
-    "express": "^4.18.2",
-    "express-rate-limit": "^7.1.5",
-    "express-yup-middleware": "^1.2.3",
-    "helmet": "^7.1.0",
-    "http-status-codes": "^2.3.0",
-    "morgan": "^1.10.0",
-    "pino": "^8.17.2",
-    "pino-pretty": "^10.3.1",
-    "yup": "^1.3.3"
-  },
-  "devDependencies": {
-    "@babel/cli": "^7.23.4",
-    "@babel/core": "^7.23.6",
-    "@babel/node": "^7.22.19",
-    "@babel/preset-env": "^7.23.6",
-    "nodemon": "^3.0.2"
-  }
-}
-```
-
-### Langkah 7: Create Complete Documentation
-
-Update `README.md`:
-
-```markdown
-# Node.js REST API with Express
-
-Production-ready REST API menggunakan Node.js, Express, dan layered architecture.
-
-## 🚀 Features
-
-- ✅ **CRUD Operations** - Complete user management
-- ✅ **Schema Validation** - Input validation dengan Yup
-- ✅ **Layered Architecture** - Routes → Controller → Service → DAO
-- ✅ **Security** - Helmet untuk HTTP headers
-- ✅ **Rate Limiting** - Prevent API abuse
-- ✅ **Compression** - Gzip response compression
-- ✅ **Structured Logging** - Pino logger dengan request tracking
-- ✅ **Environment Config** - dotenv untuk configuration
-- ✅ **ES6+ JavaScript** - Modern syntax dengan Babel
-- ✅ **API Versioning** - Version control untuk endpoints
-
-## 📋 Prerequisites
-
-- Node.js v16 atau lebih tinggi
-- npm atau yarn
-
-## 🛠️ Installation
-```
-
-# Clone repository
-
-```bash
-git clone <repository-url>
-cd nodejs-rest-api
-```
-
-# Install dependencies
-
-npm install
-
-# Setup environment variables
-
-cp .env.example .env
-
-# Edit .env sesuai kebutuhan
-
-# Run development server
-
-npm run dev
-
-```
-
-## 🔧 Environment Variables
-
-```
-
-NODE_ENV=development \# Environment (development/production)
-PORT=3000 \# Server port
-LOG_LEVEL=info \# Log level (trace/debug/info/warn/error)
-RATE_LIMIT_WINDOW_MS=900000 \# Rate limit window (15 minutes)
-RATE_LIMIT_MAX_REQUESTS=100 \# Max requests per window
-API_VERSION=v1 \# API version
-
-```
-
-## 📚 API Endpoints
-
-### Health Check
-```
-
-GET /v1/ping
-
-```
-
-### User Management
-```
-
-POST /v1/user - Create new user
-GET /v1/user/all - Get all users
-GET /v1/user/:id - Get user by ID
-PUT /v1/user/:id - Update user
-DELETE /v1/user/:id - Delete user
-
-```
-
-## 📦 Project Structure
-
-```
-
-src/
-├── config/
-│ └── logger.js \# Pino logger configuration
-├── controllers/
-│ └── user.controller.js \# HTTP request/response handlers
-├── middleware/
-│ ├── compression.js \# Response compression
-│ ├── httpLogger.js \# HTTP request logging
-│ └── rateLimiter.js \# Rate limiting configs
-├── models/
-│ ├── persistence/
-│ │ └── user.data.js \# In-memory data storage
-│ └── user.dao.js \# Data access layer
-├── routes/
-│ ├── main.routes.js \# Main routes
-│ └── user.routes.js \# User routes
-├── schemas/
-│ └── user.schemas.js \# Yup validation schemas
-├── services/
-│ └── user.service.js \# Business logic
-└── server.js \# Application entry point
-
-````
-
-## 🧪 Testing
-
-### Manual Testing dengan cURL
-
-**Create User:**
-
-```curl
-curl -X POST http://localhost:3000/v1/user \
--H "Content-Type: application/json" \
--d '{
-"name": "John Doe",
-"email": "john@example.com",
-"city": "Jakarta",
-"country": "Indonesia"
-}'
-````
-
-**Get All Users:**
-
-```
-
-curl http://localhost:3000/v1/user/all
-
-```
-
-**Get User by ID:**
-
-```
-
-curl http://localhost:3000/v1/user/1
-
-```
-
-**Update User:**
-
-```
-
-curl -X PUT http://localhost:3000/v1/user/1 \
--H "Content-Type: application/json" \
--d '{
-"name": "Jane Doe",
-"email": "jane@example.com"
-}'
-
-```
-
-**Delete User:**
-
-```
-
-curl -X DELETE http://localhost:3000/v1/user/1
-
-```
-
-## 🏗️ Architecture
-
-### Request Flow
-
-```
-
-Client Request
-↓
-Security (Helmet)
-↓
-Compression
-↓
-HTTP Logger
-↓
-Body Parser
-↓
-Rate Limiter
-↓
-Routes
-↓
-Validation (Yup)
-↓
-Controller
-↓
-Service (Business Logic)
-↓
-DAO (Data Access)
-↓
-Data Storage
-↓
-Response to Client
-
-```
-
-## 🔐 Security Features
-
-- **Helmet** - Secure HTTP headers
-- **Rate Limiting** - Prevent abuse dan DDoS
-- **Input Validation** - Schema-based validation
-- **Error Handling** - No stack trace exposure
-- **CORS Ready** - Easy CORS configuration
-
-## 📊 Logging
-
-Menggunakan Pino untuk structured logging dengan features:
-
-- Request ID tracking
-- Response time measurement
-- Log levels (trace, debug, info, warn, error)
-- Pretty print untuk development
-- JSON format untuk production
-
-## 🚀 Deployment
-
-### Production Build
-
-```
-
-
-# Build dengan Babel
-
-npm run build
-
-# Run production server
-
-npm run serve
-
-```
-
-### Environment Checklist
-
-- [ ] Set `NODE_ENV=production`
-- [ ] Configure proper `LOG_LEVEL`
-- [ ] Set secure rate limits
-- [ ] Review security headers
-- [ ] Setup log aggregation
-- [ ] Configure monitoring
-
-## 🔄 Next Steps
-
-### Immediate Improvements
-
-1. Database integration (PostgreSQL/MongoDB)
-2. Authentication & Authorization (JWT)
-3. Unit & Integration tests
-4. API documentation (Swagger)
-
-### Advanced Features
-
-1. Caching dengan Redis
-2. File upload handling
-3. Email notifications
-4. WebSocket support
-5. Microservices architecture
-
-## 📝 License
-
-MIT
-
-## 👤 Author
-
-Your Name - [your.email@example.com](mailto:your.email@example.com)
-
-````
-
-
-### Langkah 8: Final Testing Checklist
-
-Jalankan comprehensive testing:
-
-```bash
-# 1. Start server
-npm run dev
-
-# 2. Test health check
-curl http://localhost:3000/v1/ping
-
-# 3. Test CRUD operations
-# Create
-curl -X POST http://localhost:3000/v1/user \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Test","email":"test@example.com","city":"Jakarta","country":"Indonesia"}'
-
-# Read All
-curl http://localhost:3000/v1/user/all
-
-# Read One
-curl http://localhost:3000/v1/user/1
-
-# Update
-curl -X PUT http://localhost:3000/v1/user/1 \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Updated"}'
-
-# Delete
-curl -X DELETE http://localhost:3000/v1/user/1
-
-# 4. Test validation
-curl -X POST http://localhost:3000/v1/user \
-  -H "Content-Type: application/json" \
-  -d '{"name":"A","email":"invalid"}'
-
-# 5. Test rate limiting
-for i in {1..15}; do curl http://localhost:3000/v1/user/all; done
-````
 
 ---
 
-## Materi: Pengetahuan \& Konsep
-
-### Structured Logging Best Practices
-
-Structured logging menggunakan JSON format untuk logs yang mudah di-parse dan analyze.
-
-**Benefits:**
-
-1. **Machine-Readable**: Easy to parse dan query
-2. **Searchable**: Filter by specific fields
-3. **Consistent Format**: Uniform across application
-4. **Rich Context**: Include metadata dengan mudah
-5. **Integration**: Easy integrate dengan log management systems
-
-**Comparison:**
-
-```javascript
-// ❌ Unstructured logging
-console.log("User created with ID 123");
-
-// ✅ Structured logging
-logger.info({
-  action: "user_created",
-  userId: 123,
-  timestamp: Date.now(),
-});
-```
-
-### Log Levels Hierarchy
-
-Standard log levels dari highest ke lowest priority:
-
-1. **FATAL/CRITICAL** - Application crash
-2. **ERROR** - Error yang perlu immediate attention
-3. **WARN** - Warning yang perlu investigation
-4. **INFO** - General informational messages
-5. **DEBUG** - Detailed debugging information
-6. **TRACE** - Very detailed execution flow
-
-**Usage Guidelines:**
-
-```javascript
-logger.fatal("Database connection failed"); // App can't continue
-logger.error("Failed to process payment"); // Feature error
-logger.warn("API response slow"); // Potential issue
-logger.info("User logged in"); // Normal operation
-logger.debug("Query parameters: {...}"); // Development info
-logger.trace("Function entry/exit"); // Granular debugging
-```
-
-**Environment-Based Levels:**
-
-- **Development**: `debug` atau `trace`
-- **Staging**: `info`
-- **Production**: `warn` atau `error`
-
-### Pino vs Winston vs Console
-
-**Performance Comparison:**
-
-| Logger      | Performance  | Features          | Size     |
-| :---------- | :----------- | :---------------- | :------- |
-| **Console** | Baseline     | Basic             | Built-in |
-| **Winston** | 2-3x slower  | Rich features     | Large    |
-| **Pino**    | 5-10x faster | Fast \& efficient | Medium   |
-
-**Pino Advantages:**
-
-- Extremely fast (asynchronous logging)
-- Low overhead (~2-5ms per log)
-- Built-in serializers
-- Child loggers
-- Transports system
-
-### Request ID Tracking
-
-Request ID memungkinkan tracing single request across logs:
-
-```javascript
-// Generate unique ID per request
-req.id = `req-${Date.now()}-${++requestId}`;
-
-// Include in all related logs
-logger.info({
-  req: { id: req.id },
-  msg: "Processing payment",
-});
-
-logger.info({
-  req: { id: req.id },
-  msg: "Payment completed",
-});
-
-// Easy to grep logs:
-// grep "req-1700304900-123" logs.txt
-```
-
-**Benefits:**
-
-- Track request lifecycle
-- Debug specific requests
-- Correlate distributed operations
-- Performance analysis per request
-
-### Sensitive Data Protection
-
-**Never log sensitive information**:
-
-```javascript
-// ❌ BAD - Exposes sensitive data
-logger.info({
-  user: {
-    email: "user@example.com",
-    password: "secret123",
-    creditCard: "1234-5678-9012-3456",
-  },
-});
-
-// ✅ GOOD - Sanitized logging
-logger.info({
-  user: {
-    id: user.id,
-    email: maskEmail(user.email), // u***@example.com
-    action: "login",
-  },
-});
-```
-
-**Data to Protect:**
-
-- Passwords
-- API keys/tokens
-- Credit card numbers
-- Personal identifiable information (PII)
-- Session tokens
-- Private keys
-
-### Environment Variables Best Practices
-
-**Security:**
-
-- Never commit `.env` to git
-- Use `.env.example` untuk documentation
-- Different `.env` untuk each environment
-- Use secrets management untuk production
-
-**Organization:**
-
-```bash
-# .env structure
-# ================
-
-# Server Configuration
-NODE_ENV=development
-PORT=3000
-
-# Logging
-LOG_LEVEL=info
-
-# Security
-RATE_LIMIT_WINDOW_MS=900000
-RATE_LIMIT_MAX_REQUESTS=100
-
-# Database (future)
-# DATABASE_URL=postgresql://...
-
-# External Services (future)
-# SMTP_HOST=smtp.example.com
-# SMTP_PORT=587
-```
-
-### Git Best Practices
-
-**Commit Messages:**
-
-```bash
-# Good commit messages
-git commit -m "feat: Add user authentication"
-git commit -m "fix: Resolve rate limiting bug"
-git commit -m "docs: Update API documentation"
-git commit -m "refactor: Improve error handling"
-
-# Commit types:
-# feat: New feature
-# fix: Bug fix
-# docs: Documentation
-# style: Formatting
-# refactor: Code restructuring
-# test: Adding tests
-# chore: Maintenance
-```
-
-**Branching Strategy:**
-
-```bash
-main (production)
-  ↓
-develop (staging)
-  ↓
-feature/user-auth
-feature/payment-integration
-hotfix/security-patch
-```
-
-### Production Deployment Checklist
-
-**Pre-Deployment:**
-
-- ✅ All tests passing
-- ✅ Environment variables configured
-- ✅ Security audit completed
-- ✅ Performance testing done
-- ✅ Error handling tested
-- ✅ Logging configured
-- ✅ Monitoring setup
-
-**Deployment:**
-
-- ✅ Build production bundle
-- ✅ Database migrations
-- ✅ SSL/TLS certificates
-- ✅ Load balancer configuration
-- ✅ Health check endpoints
-- ✅ Rollback plan ready
-
-**Post-Deployment:**
-
-- ✅ Monitor logs
-- ✅ Check error rates
-- ✅ Verify performance metrics
-- ✅ Test critical endpoints
-- ✅ Update documentation
-
-### Monitoring \& Observability
-
-**Key Metrics to Monitor:**
-
-1. **Application Metrics**
-   - Request rate (requests/second)
-   - Response time (p50, p95, p99)
-   - Error rate (%)
-   - Success rate (%)
-2. **Infrastructure Metrics**
-   - CPU usage
-   - Memory usage
-   - Disk I/O
-   - Network bandwidth
-3. **Business Metrics**
-   - Active users
-   - API usage per endpoint
-   - Feature adoption
-   - Conversion rates
-
-**Tools:**
-
-- **Logging**: ELK Stack, Datadog, LogDNA
-- **Monitoring**: Prometheus, Grafana, New Relic
-- **APM**: AppSignal, Datadog APM, New Relic
-- **Error Tracking**: Sentry, Rollbar, Bugsnag
-
-### Performance Optimization
-
-**Database (Future):**
-
-- Use connection pooling
-- Add database indexes
-- Implement caching (Redis)
-- Query optimization
-- Use pagination
-
-**API:**
-
-- Response compression
-- HTTP/2
-- CDN untuk static assets
-- Lazy loading
-- Rate limiting
-
-**Code:**
-
-- Async/await properly
-- Avoid memory leaks
-- Use streams untuk large data
-- Optimize loops
-- Profile dengan Node.js profiler
-
-### Security Hardening
-
-**Additional Security Measures:**
-
-```javascript
-// 1. CORS Configuration
-import cors from "cors";
-app.use(
-  cors({
-    origin: process.env.ALLOWED_ORIGINS?.split(","),
-    credentials: true,
-  })
-);
-
-// 2. Additional Helmet Options
-app.use(
-  helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-      },
-    },
-    hsts: {
-      maxAge: 31536000,
-      includeSubDomains: true,
-      preload: true,
-    },
-  })
-);
-
-// 3. Request Size Limiting
-app.use(express.json({ limit: "10kb" }));
-
-// 4. Sanitize Input
-import mongoSanitize from "express-mongo-sanitize";
-app.use(mongoSanitize());
-```
-
-### Complete Technology Stack
-
-**Core:**
-
-- Node.js - Runtime environment
-- Express.js - Web framework
-
-**Middleware:**
-
-- Helmet - Security headers
-- express-rate-limit - Rate limiting
-- compression - Response compression
-- dotenv - Environment variables
-
-**Validation \& Logging:**
-
-- Yup - Schema validation
-- Pino - Structured logging
-
-**Development:**
-
-- Babel - ES6+ transpilation
-- Nodemon - Auto-restart
-
-**Future Additions:**
-
-- Jest/Mocha - Testing
-- Prisma/Sequelize - ORM
-- JWT - Authentication
-- Redis - Caching
-- Swagger - API docs
-
-### Ringkasan Lengkap Sesi 1-10
-
-**Sesi 1-2:** Foundation
-
-- Project setup \& Babel
-- Express server \& REST fundamentals
-
-**Sesi 3-4:** Core Architecture
-
-- Layered architecture (DAO, Service)
-- CRUD endpoints implementation
-
-**Sesi 5-6:** Code Quality
-
-- ES6+ features \& best practices
-- Schema validation dengan Yup
-
-**Sesi 7-8:** Production Features
-
-- Controller pattern
-- Security dengan Helmet
-- Overview production requirements
-
-**Sesi 9-10:** Production Ready
-
-- Rate limiting \& compression
-- Structured logging dengan Pino
-- Environment configuration
-- Git version control
-- Complete documentation
-
-### Final Notes
-
-**What You've Accomplished:**
-
-✅ **Complete REST API** dengan full CRUD operations
-✅ **Production-ready architecture** dengan separation of concerns
-✅ **Security hardening** (Helmet, rate limiting, validation)
-✅ **Performance optimization** (compression, efficient logging)
-✅ **Proper logging** dengan request tracking
-✅ **Environment-based configuration**
-✅ **Git version control** dengan best practices
-✅ **Complete documentation**
-
-**Skills You've Learned:**
-
-- Node.js \& Express.js fundamentals
-- RESTful API design principles
-- Layered architecture pattern
-- Modern JavaScript (ES6+)
-- Security best practices
-- Performance optimization
-- Logging \& monitoring
-- Version control
-- Production deployment readiness
-
-**Next Learning Path:**
-
-1. **Database Integration** - PostgreSQL dengan Prisma
-2. **Authentication** - JWT implementation
-3. **Testing** - Jest/Mocha unit tests
-4. **API Documentation** - Swagger/OpenAPI
-5. **Microservices** - Service-oriented architecture
-6. **CI/CD** - Automated deployment pipelines
-7. **Docker** - Containerization
-8. **Kubernetes** - Orchestration
+## Ringkasan Sesi 10
+
+- [x] Mengganti `console.log` dengan **Structured Logging (Pino)**.
+- [x] Mengamankan konfigurasi sensitif menggunakan **Environment Variables (.env)**.
+- [x] Memahami perbedaan log format untuk development (cantik) vs production (JSON cepat).
 
 ---
 
-**🎉 Selamat!** Anda telah menyelesaikan pembelajaran lengkap pembuatan REST API dengan Node.js dan Express. API yang Anda buat sudah memiliki fondasi yang solid dan siap untuk dikembangkan menjadi production application yang scalable dan maintainable. Terus berlatih dan explore advanced topics untuk meningkatkan skills Anda!
-\
+Anda telah menyelesaikan **10 Sesi Fundamental REST API**.
+Aplikasi Anda sekarang sudah memiliki standar arsitektur industri:
+
+- Layered Architecture (Routes, Controllers, Services, DAO)
+- Security (Helmet, Rate Limit, Validation)
+- Production Ready (Logging, Config, Compression)
+
+**Next Step: The Real Deal.**
+
+Selama ini kita cuma menyimpan data di Array (Memory). Kalau server restart, data hilang.
+Di **Sesi 11**, kita akan melakukan upgrade besar-besaran: **Mengganti Array dengan Database (PostgreSQL/MySQL) menggunakan Prisma ORM**. Ini adalah jembatan menuju aplikasi dunia nyata.

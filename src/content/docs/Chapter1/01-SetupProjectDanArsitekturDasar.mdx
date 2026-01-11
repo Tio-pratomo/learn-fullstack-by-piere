@@ -2,261 +2,193 @@
 title: "Setup Project & Arsitektur Dasar"
 ---
 
-## Praktik: Yang Harus Dikerjakan (Setup)
+import { FileTree } from "@astrojs/starlight/components";
 
-### Langkah 1: Persiapan Awal
+Di sesi ini, kita tidak hanya membuat folder ("Make Directory"), tetapi kita membangun **pondasi arsitektur** yang _scalable_. Kesalahan umum pemula adalah menumpuk semua kode di satu file (`server.js`).
 
-Pastikan Node.js dan npm sudah terinstal di komputer kamu.
+Kita akan menghindarinya sejak hari pertama.
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Mengapa Node.js & Express?
+
+Node.js memungkinkan kita menjalankan JavaScript di server (backend). Express adalah _framework_ minimalis yang berjalan di atas Node.js untuk menangani request HTTP (GET, POST, dll) dengan mudah.
+
+### 2. Arsitektur: Layered Architecture (Separation of Concerns)
+
+Kita akan menggunakan pola **Layered Architecture**. Bayangkan sebuah restoran:
+
+- **Routes:** Pelayan (Menerima pesanan/request).
+- **Controller:** Kepala pelayan (Memastikan pesanan valid, lalu meneruskan ke dapur).
+- **Service:** Koki (Memasak/Logika bisnis, misal: hitung diskon, cek stok).
+- **DAO/Model:** Petugas gudang (Mengambil bahan baku dari kulkas/database).
+
+**Mengapa dipisah?** Agar jika kita ganti "kulkas" (database) dari Array ke PostgreSQL (nanti di Sesi 11), kita hanya perlu mengubah bagian "Petugas gudang" (DAO), tanpa mengganggu "Pelayan" (Routes).
+
+### 3. Modern JavaScript: ES Modules
+
+Di tahun 2025/2026, standar industri sudah meninggalkan `require('express')` (CommonJS) dan beralih ke `import express from 'express'` (ES Modules). Ini membuat kode backend konsisten dengan frontend (React/Vue) dan mendukung fitur modern seperti _Tree Shaking_.
+
+---
+
+## B. Praktik: Langkah demi Langkah
+
+Pastikan Anda sudah menginstal **Node.js** (versi 18 atau 20 LTS ke atas).
+
+### Langkah 1: Inisialisasi Project
+
+Buka terminal/command prompt Anda.
 
 ```bash
-# Opsional: Konfigurasi Git
-git config --global user.name "Nama Kamu"
-git config --global user.email "email@example.com"
-```
+# 1. Buat folder project
+mkdir api-materi-belajar
+cd api-materi-belajar
 
-### Langkah 2: Membuat Folder Project
-
-```bash
-mkdir api-simple
-cd api-simple
-```
-
-### Langkah 3: Inisialisasi npm
-
-```bash
+# 2. Inisialisasi file package.json (default settings)
 npm init -y
 ```
 
-### Langkah 4: Konfigurasi ES6 Modules
+### Langkah 2: Konfigurasi ES Modules
 
-Buka file `package.json` yang baru dibuat, lalu tambahkan `"type": "module"`:
+Buka file `package.json` di text editor (VS Code). Tambahkan `"type": "module"` agar Node.js tahu kita menggunakan sintaks modern.
 
-```json
+```json wrap
 {
-  "name": "api-simple",
+  "name": "api-materi-belajar",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "type": "module",
+  "description": "REST API Course",
+  "main": "src/server.js",
+  "type": "module", // <-- TAMBAHKAN INI
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC"
+  }
+  // Kode lainnya
 }
 ```
 
-Setelah itu tutup file `package.json`.
+### Langkah 3: Install Dependencies
 
-### Langkah 5: Install Dependencies
+Kita butuh dua library utama:
+
+1.  **Express:** Framework utama.
+2.  **Nodemon:** _Development tool_ agar server restart otomatis setiap kita save file.
 
 ```bash
-# Install Express
 npm install express
-
-# Install Nodemon sebagai dev dependency
 npm install --save-dev nodemon
 ```
 
-### Langkah 6: Setup Scripts di package.json
+### Langkah 4: Setup Struktur Folder (The Architecture)
 
-Edit kembali `package.json`, ubah bagian `scripts`:
+Ini adalah langkah krusial. Kita siapkan "rumah" untuk kode kita nanti. Buat struktur folder berikut di dalam project Anda:
 
-```json
-{
-  "scripts": {
-    "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
-  }
-}
-```
+<FileTree>
 
-### Langkah 7: Buat Struktur Folder
+- api-materi-belajar/
+  - src/
+    - config/ ⟶ Konfigurasi (Database, Env Vars)
+    - controllers/ ⟶ Menangani Request & Response HTTP
+    - models/ ⟶ Data Access Object (DAO)
+      - persistence/ ⟶ Tempat penyimpanan data (Mock DB/Real DB)
+    - routes/ ⟶ Definisi URL Endpoint
+    - services/ ⟶ Logika Bisnis (Business Logic)
+    - schemas/ ⟶ Validasi Data (akan dibahas Sesi 6)
+    - server.js ⟶ Titik masuk aplikasi (Entry Point)
+  - .gitignore ⟶ File yang diabaikan Git
+  - package.json
 
-Buat folder-folder berikut di dalam project:
+</FileTree>
 
-```bash
+**Tips Perintah Cepat (Terminal):**
+
+```bash wrap
 mkdir src
-mkdir src/models
-mkdir src/models/persistence
-mkdir src/services
-mkdir src/routes
-mkdir src/controllers
-mkdir src/schemas
-mkdir src/config
+mkdir src/config src/controllers src/models src/routes src/services src/schemas src/models/persistence
 ```
 
-### Langkah 8: Buat File .gitignore
+### Langkah 5: Konfigurasi `.gitignore`
 
-Buat file `.gitignore` di root project:
+Buat file bernama `.gitignore` di root folder (sejajar dengan `package.json`). Ini mencegah file sampah masuk ke repository.
 
-```
-# Dependencies
+**Isi file `.gitignore`:**
+
+```text
 node_modules/
-
-# Environment variables
 .env
-.env.local
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-
-# OS Files
 .DS_Store
-Thumbs.db
-
-# IDE
-.vscode/
-.idea/
-
-# Build output
-dist/
-build/
-
-# Optional npm cache
-.npm
-
-# Optional eslint cache
-.eslintcache
+logs/
 ```
 
-### Langkah 9: Buat File Server Sederhana
+### Langkah 6: Membuat Server Sederhana
 
-Buat file `src/server.js`:
+Mari kita buat nyawa pertama aplikasi ini. Buat file `src/server.js`.
 
-```javascript
+**Isi file `src/server.js`:**
+
+```javascript wrap
 import express from "express";
 
 const app = express();
+const PORT = 3000;
 
-// Middleware untuk parsing JSON
+// Middleware dasar untuk membaca JSON body dari request
 app.use(express.json());
 
-// Endpoint sederhana
+// Health Check Endpoint (Hanya untuk tes server nyala)
 app.get("/", (req, res) => {
-  res.send("Hello API!");
+  res.status(200).json({
+    message: "Welcome to REST API Learning Course!",
+    version: "1.0.0",
+  });
 });
 
-// Jalankan server
-const PORT = 3000;
+// Menjalankan Server
 app.listen(PORT, () => {
-  console.log(`Server berjalan di http://localhost:${PORT}`);
+  console.log(`🚀 Server berjalan di http://localhost:${PORT}`);
 });
 ```
 
-### Langkah 10: Jalankan Server
+### Langkah 7: Update Scripts
 
-```bash
-npm run dev
+Kembali ke `package.json`. Kita buat perintah pintas untuk menjalankan server. Update bagian `"scripts"`:
+
+```json
+"scripts": {
+  "start": "node src/server.js",
+  "dev": "nodemon src/server.js"
+},
 ```
 
-Output yang diharapkan:
-
-```
-[nodemon] starting `node src/server.js`
-Server berjalan di http://localhost:3000
-```
-
-Buka browser dan akses `http://localhost:3000`, kamu akan melihat "Hello API!".
+- `npm start`: Untuk mode produksi (biasa).
+- `npm run dev`: Untuk mode development (restart otomatis).
 
 ---
 
-## Materi: Pengetahuan & Konsep
+## C. Testing Hasil Setup
 
-### Mengapa ES6 Modules?
+1.  Jalankan server dengan mode dev:
+    ```bash
+    npm run dev
+    ```
+2.  Anda harusnya melihat output:
+    ```text
+    [nodemon] starting `node src/server.js`
+    🚀 Server berjalan di http://localhost:3000
+    ```
+3.  Buka browser atau Postman, akses `http://localhost:3000`.
+4.  Jika muncul JSON berikut, selamat! Anda berhasil:
+    ```json
+    {
+      "message": "Welcome to REST API Learning Course!",
+      "version": "1.0.0"
+    }
+    ```
 
-Property `"type": "module"` di `package.json` memungkinkan kita menggunakan sintaks `import/export` modern alih-alih `require()` yang lama.
+### Ringkasan Sesi 1
 
-**ES6 Module Syntax (Modern - Direkomendasikan):**
-
-```javascript
-// Import
-import express from "express";
-import statusCodes from "http-status-codes";
-
-// Export
-export const addUser = () => {};
-export default router;
-```
-
-**CommonJS Syntax (Legacy):**
-
-```javascript
-// Require
-const express = require("express");
-
-// Export
-module.exports = router;
-```
-
-### Keuntungan Nodemon
-
-Nodemon adalah tool yang memantau perubahan file dan otomatis restart server:
-
-- **Tanpa Nodemon**: Ubah kode → stop server → restart server (memakan waktu)
-- **Dengan Nodemon**: Ubah kode → server restart otomatis (hemat waktu)
-
-### Penjelasan Struktur Folder
-
-Struktur folder yang terorganisir sangat penting untuk maintainability:
-
-- **models/**: Berisi model data dan Data Access Object (DAO)
-- **models/persistence/**: Berisi data storage (fake database atau real database connection)
-- **services/**: Berisi business logic aplikasi
-- **routes/**: Berisi definisi endpoint API
-- **controllers/**: Berisi request/response handling logic
-- **schemas/**: Berisi validation schemas (Yup, Joi)
-- **config/**: Konfigurasi aplikasi (database, environment variables)
-- **server.js**: Entry point aplikasi
-
-### Naming Conventions
-
-File naming dengan suffix memudahkan identifikasi:
-
-```
-user.service.js - untuk service layer
-user.model.js - untuk model
-user.dao.js - untuk data access object
-user.routes.js - untuk routing
-user.controller.js - untuk controller
-user.schemas.js - untuk validation schemas
-user.data.js - untuk data storage
-```
-
-Gunakan **plural** untuk folder seperti `models`, `services`, `routes`, `controllers`, `schemas`.
-
-Gunakan **singular** untuk folder seperti `config`, `test`.
-
-### Path Resolution
-
-Untuk local files, gunakan relative path dengan `./` atau `../`:
-
-```javascript
-// NPM module - tidak perlu path
-import express from "express";
-import statusCodes from "http-status-codes";
-
-// Local file - butuh relative path
-import userService from "./services/user.service.js";
-import userRoutes from "./routes/user.routes.js";
-```
-
-**Perbedaan:**
-
-- NPM packages: Tidak perlu mention path, JavaScript otomatis tahu dari `node_modules`
-- Local files: Harus mention relative path (`./` atau `../`)
-
-### Install Babel (Opsional)
-
-Babel **tidak wajib** jika menggunakan Node.js modern dengan ES Module. Gunakan Babel hanya jika:
-
-- Ingin menggunakan fitur JavaScript terbaru yang belum didukung Node.js
-- Perlu kompatibilitas dengan Node.js versi lama
-- Ingin menyamakan style penulisan antara backend dan frontend---
-
----
-
-**Next Step:** Sesi 2 akan membahas REST API fundamentals, Express Router, API versioning, dan HTTP Status Codes.
+- [x] Project Node.js terinisialisasi.
+- [x] Menggunakan ES Modules (`import/export`).
+- [x] Struktur folder _Layered Architecture_ siap digunakan.
+- [x] Server Express dasar berjalan.

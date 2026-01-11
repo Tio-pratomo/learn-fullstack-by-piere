@@ -1,0 +1,194 @@
+---
+title: Containerization (Docker) & CI/CD Dasar
+---
+
+"Di komputer saya jalan, kok pas di server error?"
+
+Kalimat legendaris itu akan musnah di **Sesi 14** ini.
+
+Kita akan menggunakan **Docker**. Docker membungkus aplikasi kita beserta semua "tetek bengeknya" (Node.js versi berapa, OS-nya apa, library-nya apa) ke dalam sebuah kotak bernama **Container**.
+
+Kotak ini dijamin bisa jalan di mana saja (laptop Windows, server Linux, cloud AWS) dengan hasil yang **persis sama**.
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Dockerfile
+
+Ini adalah "buku resep" untuk membuat container. Isinya langkah-langkah:
+
+1.  Ambil OS Node.js.
+2.  Copy file project kita.
+3.  Install npm dependencies.
+4.  Jalankan server.
+
+### 2. Docker Compose
+
+Aplikasi kita butuh Database. Menjalankan Node.js container saja tidak cukup. Kita butuh Node.js container ngobrol sama Postgres container.
+**Docker Compose** adalah "konduktor" yang menjalankan beberapa container sekaligus dan menyambungkan kabel jaringannya secara otomatis.
+
+---
+
+## B. Praktik: Membuat Docker Image
+
+Pastikan **Docker Desktop** sudah terinstall dan berjalan di komputer Anda.
+
+### Langkah 1: Buat `Dockerfile`
+
+Buat file bernama `Dockerfile` (tanpa ekstensi) di root project.
+
+```dockerfile
+# 1. Pakai base image Node.js versi LTS yang ringan (Alpine)
+FROM node:20-alpine
+
+# 2. Set folder kerja di dalam container
+WORKDIR /app
+
+# 3. Copy package.json dulu (biar cache-nya optimal)
+COPY package*.json ./
+
+# 4. Install dependencies
+# --production biar devDependencies (kayak jest/nodemon) gak ikut keinstall
+RUN npm install --production
+
+# 5. Copy sisa kode aplikasi
+COPY . .
+
+# 6. Generate Prisma Client (Wajib karena beda OS)
+RUN npx prisma generate
+
+# 7. Buka port 3000
+EXPOSE 3000
+
+# 8. Perintah untuk menyalakan server
+CMD ["npm", "start"]
+```
+
+### Langkah 2: Buat `.dockerignore`
+
+Jangan biarkan folder sampah masuk ke container. Buat file `.dockerignore`.
+
+```text
+node_modules
+npm-debug.log
+logs
+.git
+.env
+```
+
+---
+
+## C. Praktik: Docker Compose (App + DB)
+
+### Langkah 3: Buat `docker-compose.yml`
+
+File ini mendefinisikan ekosistem aplikasi kita.
+
+```yaml
+version: "3.8"
+
+services:
+  # Container Aplikasi Kita
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      # Hostnya bukan 'localhost', tapi nama service db 'postgres'
+      - DATABASE_URL=postgresql://user:pass@postgres:5432/mydb?schema=public
+      - JWT_SECRET=rahasia_docker
+    depends_on:
+      - postgres
+    command: sh -c "npx prisma db push && npm start" # Migrasi dulu baru start
+
+  # Container Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: mydb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Biar data gak ilang pas restart
+    ports:
+      - "5432:5432"
+
+volumes:
+  postgres_data:
+```
+
+---
+
+## D. Menjalankan Docker
+
+### Langkah 4: Jalankan Orkestra
+
+Buka terminal, jalankan:
+
+```bash
+docker-compose up --build
+```
+
+**Apa yang terjadi?**
+
+1.  Docker mendownload Postgres.
+2.  Docker mem-build aplikasi Node.js Anda.
+3.  Docker menjalankan keduanya.
+4.  Aplikasi Anda otomatis melakukan migrasi database (`prisma db push`).
+5.  Server siap di `localhost:3000`.
+
+Coba akses API Anda lewat Postman. Seharusnya berjalan normal, padahal Anda tidak menjalankan `npm run dev` di terminal komputer host Anda!
+
+---
+
+## E. Bonus: CI/CD Dasar (Konsep)
+
+**CI/CD (Continuous Integration / Continuous Deployment)** adalah otomatisasi.
+Kalau kita push kode ke GitHub, kita mau GitHub otomatis:
+
+1.  Install dependencies.
+2.  Jalankan `npm test`.
+3.  Kalau test sukses -> Build Docker Image.
+4.  Kalau test gagal -> Tolak kode / Kirim notifikasi.
+
+Contoh file `.github/workflows/test.yml` sederhana:
+
+```yaml
+name: Node.js CI
+
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Use Node.js 20
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
+```
+
+Ini memastikan tidak ada kode rusak yang masuk ke repository utama.
+
+---
+
+### Ringkasan Sesi 14
+
+- [x] Membuat **Dockerfile** untuk membungkus aplikasi.
+- [x] Membuat **docker-compose.yml** untuk menjalankan App + Database secara bersamaan.
+- [x] Memahami konsep dasar CI/CD.
+
+Aplikasi Anda sekarang **Portable**. Anda bisa kasih file project ini ke teman Anda, suruh dia ketik `docker-compose up`, dan aplikasi pasti jalan tanpa dia perlu install Node.js atau setting database manual.
+
+**Next Step:**
+
+Kita sudah di penghujung jalan! Aplikasi sudah siap, aman, dites, dan dibungkus.
+Satu hal terakhir yang sering dilupakan developer: **Dokumentasi**.
+
+Jangan biarkan user (atau frontend developer) menebak-nebak cara pakai API Anda.
+Di **Sesi 15 (Final)**, kita akan men-generate dokumentasi API otomatis yang cantik menggunakan **Swagger**.

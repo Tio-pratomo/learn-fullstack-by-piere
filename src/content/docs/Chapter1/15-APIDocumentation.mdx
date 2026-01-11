@@ -1,0 +1,198 @@
+---
+title: API Documentation (Swagger) & Final Wrap-up
+---
+
+Ini dia **Grand Finale** kita!
+
+Selamat, Anda telah bertahan sejauh ini. Anda sudah memiliki API yang aman, terstruktur, teruji, dan siap dijalankan di container.
+
+Namun, API yang hebat tidak ada gunanya jika tidak ada yang tahu cara memakainya. Frontend developer (atau diri Anda sendiri di masa depan) butuh panduan: _"Endpoint login butuh body apa ya? Endpoint user return-nya kayak gimana?"_
+
+Di **Sesi 15**, kita akan membuat **Dokumentasi API Otomatis** menggunakan **Swagger (OpenAPI)**. Kita tidak akan menulis dokumen Word manual, melainkan membiarkan kode kita yang "berbicara".
+
+---
+
+## A. Materi: Pengetahuan & Konsep
+
+### 1. Apa itu Swagger / OpenAPI?
+
+**OpenAPI** adalah standar spesifikasi untuk mendeskripsikan REST API.
+**Swagger UI** adalah _tools_ yang mengubah spesifikasi teknis tersebut menjadi halaman web interaktif yang cantik. Di halaman ini, Anda bisa membaca detail endpoint, bahkan langsung mencobanya (Try it out) tanpa perlu Postman.
+
+### 2. Pendekatan: Code-First vs Design-First
+
+- **Design-First:** Tulis file YAML dulu, baru koding. (Ribet buat pemula).
+- **Code-First:** Tulis komentar di kode (JSDoc), lalu library akan generate dokumennya. **(Kita pakai cara ini)**.
+
+---
+
+## B. Praktik: Implementasi Swagger
+
+### Langkah 1: Install Library
+
+Kita butuh `swagger-jsdoc` (untuk baca komentar kode) dan `swagger-ui-express` (untuk menampilkan halaman webnya).
+
+```bash
+npm install swagger-jsdoc swagger-ui-express
+```
+
+### Langkah 2: Setup Konfigurasi Swagger
+
+Buat file konfigurasi di `src/config/swagger.js`.
+
+```javascript title="src/config/swagger.js" wrap
+import swaggerJsdoc from "swagger-jsdoc";
+
+const options = {
+  definition: {
+    openapi: "3.0.0", // Versi standar OpenAPI
+    info: {
+      title: "Belajar REST API Node.js",
+      version: "1.0.0",
+      description: "Dokumentasi lengkap API Learning Course",
+      contact: {
+        name: "Backend Developer Keren",
+      },
+    },
+    servers: [
+      {
+        url: "http://localhost:3000/v1",
+        description: "Development Server",
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
+    security: [
+      {
+        bearerAuth: [],
+      },
+    ],
+  },
+  // Lokasi file yang mengandung anotasi @swagger
+  apis: ["./src/routes/*.js", "./src/models/*.js"],
+};
+
+export const specs = swaggerJsdoc(options);
+```
+
+### Langkah 3: Pasang UI di Server
+
+Edit `src/server.js` (atau `src/index.js` tergantung setup terakhir Anda, intinya tempat `app` didefinisikan).
+
+```javascript wrap
+// Import library
+import swaggerUi from "swagger-ui-express";
+import { specs } from "./config/swagger.js";
+
+// ... (setelah middleware lain, sebelum routes)
+
+// Route khusus dokumentasi
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
+```
+
+### Langkah 4: Menulis Dokumentasi di Routes (Anotasi)
+
+Ini bagian "rajin"-nya. Kita harus menambahkan komentar khusus di atas endpoint route kita.
+Contoh: Edit `src/routes/auth.routes.js`.
+
+```javascript
+/**
+ * @swagger
+ * tags:
+ *   name: Auth
+ *   description: Manajemen autentikasi user
+ */
+
+/**
+ * @swagger
+ * /auth/register:
+ *   post:
+ *     summary: Mendaftarkan user baru
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *               - email
+ *               - password
+ *             properties:
+ *               name:
+ *                 type: string
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: User berhasil dibuat
+ *       409:
+ *         description: Email sudah terdaftar
+ */
+router.post("/register", authController.register);
+
+/**
+ * @swagger
+ * /auth/login:
+ *   post:
+ *     summary: Login user untuk dapat token
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               email:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Login sukses, mengembalikan token JWT
+ *       401:
+ *         description: Email atau password salah
+ */
+router.post("/login", authController.login);
+```
+
+_(Lakukan hal serupa untuk `user.routes.js`, tambahkan definisi parameter ID dan response body-nya)._
+
+### Langkah 5: Lihat Hasilnya
+
+1.  Jalankan server: `npm run dev` (atau `npm start`).
+2.  Buka browser: `http://localhost:3000/api-docs`.
+3.  **TADA!** 🎉
+    Anda akan melihat halaman dokumentasi interaktif yang indah. Anda bisa klik tombol "Try it out", isi form login, dapat token, lalu pakai token itu untuk ngetes endpoint user langsung di browser.
+
+---
+
+# Penutup & Wrap-Up Course 🎓
+
+Luar biasa! Mari kita lihat kembali perjalanan epik yang sudah Anda tempuh dari Sesi 1 sampai 15:
+
+1.  **Fase Fondasi:** Anda membangun server dari nol, mengatur struktur folder yang rapi, dan memahami konsep dasar REST.
+2.  **Fase Arsitektur:** Anda tidak sekadar coding, tapi menerapkan **Layered Architecture** (Controller-Service-DAO) yang dipakai di perusahaan besar.
+3.  **Fase Kualitas:** Anda menerapkan validasi input (Yup), kode modern (ES6), dan refactoring agar kode bersih.
+4.  **Fase Produksi:** Anda mengamankan API (Helmet, Rate Limit), memantau kesehatan server (Logging), dan mengoptimalkan performa (Compression).
+5.  **Fase Integrasi:** Anda migrasi ke Database SQL (Prisma), membuat sistem Login (JWT), menulis Automated Test (Jest), membungkusnya dalam Docker, dan menutupnya dengan Dokumentasi (Swagger).
+
+### Apa Selanjutnya? (Next Steps)
+
+Perjalanan belajar pemrograman tidak pernah berakhir. Berikut beberapa kata kunci untuk Anda pelajari mandiri selanjutnya:
+
+- **Redis:** Untuk caching data agar API makin ngebut.
+- **WebSockets (Socket.io):** Untuk fitur real-time (chatting/notifikasi).
+- **Microservices:** Memecah API monolitik ini menjadi layanan-layanan kecil yang saling berkomunikasi.
+- **TypeScript:** Versi JavaScript yang lebih ketat dan aman (Sangat disarankan setelah Anda lancar JS).

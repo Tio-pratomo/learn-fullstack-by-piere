@@ -1,535 +1,203 @@
 ---
-title : "Controller Pattern & Security dengan Helmet"
+title: "Controller Pattern & Security dengan Helmet"
 ---
 
-## Praktik: Yang Harus Dikerjakan
+Struktur kode kita sudah lumayan bagus, tapi masih ada satu hal yang "kurang sreg". Kalau Anda lihat file `user.routes.js`, isinya campur aduk antara **definisi URL** dan **fungsi penanganan request** (function yang ada `req, res`-nya).
 
-### Langkah 1: Buat Folder Controllers
+Di **Sesi 7** ini, kita akan memindahkan fungsi-fungsi `(req, res)` tersebut ke tempat aslinya: **Controller**. Selain itu, kita akan menambahkan **Helmet** untuk lapisan keamanan HTTP dasar.
 
-Buat folder `src/controllers/` dan file `user.controller.js`:
+---
 
-```javascript
-// src/controllers/user.controller.js
-import statusCodes from 'http-status-codes';
-import userService from '../services/user.service.js';
+# Sesi 7: Controller Pattern & Security dengan Helmet
 
-// Add new user
-export const addUser = (req, res) => {
-  const { name, email, city, country, gender } = req.body;
-  
-  const addedUser = userService.addUser({
-    name,
-    email,
-    city,
-    country,
-    gender
-  });
+## A. Materi: Pengetahuan & Konsep
 
-  return res.status(statusCodes.CREATED).json({
-    status: 'success',
-    user: addedUser
-  });
-};
+### 1. The Controller Pattern
 
-// Get all users
-export const getAllUsers = (req, res) => {
+Tugas utama Controller adalah menjadi "Juru Bicara".
+
+- Dia menerima input HTTP (`req`).
+- Dia validasi input (sudah dilakukan middleware).
+- Dia minta tolong Service untuk proses bisnis.
+- Dia membungkus hasil dari Service menjadi format HTTP (`res.json`).
+
+Dengan memisahkan Controller, file Routes kita akan sangat bersih. Isinya cuma daftar URL dan middleware saja. Mudah dibaca!
+
+### 2. Security Headers dengan Helmet
+
+Express secara default tidak menyembunyikan informasi sensitif di HTTP Headers (misal: header `X-Powered-By: Express` memberi tahu hacker bahwa server kita pakai Express).
+Library **Helmet** otomatis mengatur berbagai header HTTP supaya lebih aman dari serangan umum seperti XSS (Cross-Site Scripting).
+
+---
+
+## B. Praktik: Refactoring ke Controller
+
+### Langkah 1: Buat Controller
+
+Kita pindahkan semua logika `(req, res)` dari Routes ke sini.
+
+Buat file baru: `src/controllers/user.controller.js`.
+
+```javascript wrap
+import { StatusCodes } from "http-status-codes";
+import userService from "../services/user.service.js";
+
+const getAllUsers = (req, res) => {
   const users = userService.getAllUsers();
-
-  if (!users.length) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: 'failure',
-      message: 'No users found'
-    });
-  }
-
-  return res.status(statusCodes.OK).json({
-    status: 'success',
-    users
-  });
+  res.status(StatusCodes.OK).json(users);
 };
 
-// Get single user
-export const getUser = (req, res) => {
-  const id = parseInt(req.params.id, 10);
+const getUser = (req, res) => {
+  const id = parseInt(req.params.id);
   const user = userService.getUser(id);
 
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: 'failure',
-      message: `User with ID ${id} is not found`
+  if (user) {
+    res.status(StatusCodes.OK).json(user);
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
     });
   }
+};
 
-  return res.status(statusCodes.OK).json({
-    status: 'success',
-    user
+const addUser = (req, res) => {
+  const body = req.body;
+  const newUser = userService.addUser(body);
+
+  res.status(StatusCodes.CREATED).json({
+    message: "User created successfully",
+    data: newUser,
   });
 };
 
-// Update user
-export const updateUser = (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const updatedUser = userService.updateUser(id, req.body);
+const updateUser = (req, res) => {
+  const id = parseInt(req.params.id);
+  const body = req.body;
+  const updatedUser = userService.updateUser(id, body);
 
-  if (!updatedUser) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: 'failure',
-      message: `User with ID ${id} is not found`
+  if (updatedUser) {
+    res.status(StatusCodes.OK).json({
+      message: "User updated successfully",
+      data: updatedUser,
+    });
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
     });
   }
-
-  return res.status(statusCodes.OK).json({
-    status: 'success',
-    updatedUser
-  });
 };
 
-// Remove user
-export const removeUser = (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const user = userService.getUser(id);
+const removeUser = (req, res) => {
+  const id = parseInt(req.params.id);
+  const success = userService.removeUser(id);
 
-  if (!user) {
-    return res.status(statusCodes.NOT_FOUND).json({
-      status: 'failure',
-      message: `User with ID ${id} hasn't been found`
+  if (success) {
+    res.status(StatusCodes.OK).json({
+      message: `User dengan ID ${id} berhasil dihapus.`,
+    });
+  } else {
+    res.status(StatusCodes.NOT_FOUND).json({
+      message: `User dengan ID ${id} tidak ditemukan.`,
     });
   }
-
-  userService.removeUser(id);
-
-  return res.status(statusCodes.OK).json({
-    status: 'success',
-    message: `User with ID ${id} has been deleted`
-  });
 };
 
-// Default export
 export default {
-  addUser,
   getAllUsers,
   getUser,
+  addUser,
   updateUser,
-  removeUser
+  removeUser,
 };
 ```
 
+### Langkah 2: Update Routes (Jadi Bersih Banget!)
 
-### Langkah 2: Refactor Routes untuk Menggunakan Controller
+Sekarang kita update `src/routes/user.routes.js`. Lihat betapa cantiknya kode ini sekarang.
 
-Update file `src/routes/user.routes.js`:
+```javascript wrap
+import express from "express";
+import { expressYupMiddleware } from "express-yup-middleware";
 
-```javascript
-// src/routes/user.routes.js
-import express from 'express';
-import { expressYupMiddleware } from 'express-yup-middleware';
-import * as userSchema from '../schemas/user.schemas.js';
-import userController from '../controllers/user.controller.js';
+import userController from "../controllers/user.controller.js"; // <-- Import Controller
+import { addUser, updateUser, getUser } from "../schemas/user.schemas.js";
 
 const router = express.Router();
+const validator = expressYupMiddleware;
 
-// CREATE
-router.post(
-  '/',
-  expressYupMiddleware({ schemaValidator: userSchema.addUser }),
-  userController.addUser
-);
+// Lihatlah betapa rapinya routing ini!
+// Polanya: URL -> Middleware (Validasi) -> Controller
 
-// READ ALL
-router.get('/all', userController.getAllUsers);
+router.get("/", userController.getAllUsers);
 
-// READ ONE
-router.get(
-  '/:id',
-  expressYupMiddleware({ schemaValidator: userSchema.getUser }),
-  userController.getUser
-);
+router.get("/:id", validator({ schemaValidator: getUser }), userController.getUser);
 
-// UPDATE
-router.put(
-  '/:id',
-  expressYupMiddleware({ schemaValidator: userSchema.updateUser }),
-  userController.updateUser
-);
+router.post("/", validator({ schemaValidator: addUser }), userController.addUser);
 
-// DELETE
-router.delete(
-  '/:id',
-  expressYupMiddleware({ schemaValidator: userSchema.removeUser }),
-  userController.removeUser
-);
+router.put("/:id", validator({ schemaValidator: updateUser }), userController.updateUser);
+
+router.delete("/:id", validator({ schemaValidator: getUser }), userController.removeUser);
 
 export default router;
 ```
 
+---
 
-### Langkah 3: Install Helmet untuk Security
+## C. Praktik: Menambahkan Security (Helmet)
 
-Install Helmet package:
+### Langkah 3: Install Helmet
 
 ```bash
 npm install helmet
 ```
 
+### Langkah 4: Pasang di Server
 
-### Langkah 4: Implementasi Helmet di Server
+Buka `src/server.js`. Helmet harus dipasang **di paling atas** middleware lainnya agar dia bisa melindungi request sejak awal.
 
-Update file `src/server.js`:
-
-```javascript
-// src/server.js
-import express from 'express';
-import helmet from 'helmet';
-import mainRoutes from './routes/main.routes.js';
-import userRoutes from './routes/user.routes.js';
+```javascript wrap
+import express from "express";
+import helmet from "helmet"; // <-- Import Helmet
+import mainRoutes from "./routes/main.routes.js";
 
 const app = express();
+const PORT = 3000;
 
-// Security middleware (HARUS PALING ATAS)
+// PASANG HELMET DI SINI (Paling Atas)
 app.use(helmet());
 
-// Body parser middleware
 app.use(express.json());
 
-// API Routes
-app.use('/v1', mainRoutes);
-app.use('/v1/user', userRoutes);
+app.use("/v1", mainRoutes);
 
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({
-    status: 'error',
-    message: 'Endpoint not found'
-  });
-});
-
-// Start server
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// ... (kode lainnya tetap sama)
 ```
 
+---
 
-### Langkah 5: Testing
+## D. Testing Akhir Fase 1
 
-Test semua endpoints untuk memastikan refactoring berhasil:
+1.  **Cek Fungsi:** Jalankan `npm run dev` dan tes ulang CRUD di Postman. Semua harus tetap berjalan normal. Refactoring tidak boleh merusak fitur.
+2.  **Cek Security:** (Opsional) Jika Anda buka Browser DevTools -> Network Tab -> klik request API -> lihat **Response Headers**.
+    - Sebelum pakai Helmet: Ada header `X-Powered-By: Express`.
+    - Setelah pakai Helmet: Header itu hilang, dan muncul header keamanan baru seperti `X-Content-Type-Options`, `Strict-Transport-Security`, dll.
 
-```bash
-# Start server
-npm run dev
+---
 
-# Test dengan Insomnia/Postman
-# Semua endpoints harus bekerja seperti sebelumnya
-```
+### Ringkasan Sesi 7
 
+- [x] Memisahkan **Controller** dari **Routes**. Kode jadi jauh lebih terstruktur.
+- [x] Menerapkan **Helmet** untuk keamanan HTTP Headers standar industri.
+- [x] Menyelesaikan **Fase 1 & 2** (Architecture & Quality).
 
-***
+Kita sudah menyelesaikan bagian fundamental yang sangat kokoh.
+Aplikasi Anda sekarang memiliki:
 
-## Materi: Pengetahuan \& Konsep
+1.  **Layered Architecture** (Controller -> Service -> DAO).
+2.  **Validasi Input** yang kuat (Yup).
+3.  **Security** dasar (Helmet).
+4.  **Clean Code** (ES6 Modules).
 
-### Controller Pattern
+**Next Step:**
 
-Controller adalah layer yang menangani HTTP request/response logic, terpisah dari routing dan business logic.
-
-**Arsitektur Sebelum Controller:**
-
-```
-Routes → Service → DAO → Data
-(Routing + HTTP Logic di satu tempat)
-```
-
-**Arsitektur Dengan Controller:**
-
-```
-Routes → Controller → Service → DAO → Data
-(Routing terpisah dari HTTP Logic)
-```
-
-
-### Keuntungan Controller Pattern
-
-1. **Separation of Concerns**: Routes hanya define endpoints, controller handle request/response
-2. **Cleaner Routes**: Routes file lebih readable dan fokus pada routing
-3. **Testability**: Controller mudah di-unit test secara isolated
-4. **Reusability**: Controller functions bisa digunakan di berbagai routes
-5. **Maintainability**: Perubahan HTTP logic tidak affect routing structure
-
-### Middleware Execution Flow
-
-Dengan controller pattern, execution flow menjadi:
-
-```
-Client Request
-    ↓
-Express Router (user.routes.js)
-    ↓
-Validation Middleware (express-yup-middleware)
-    ↓
-Controller (user.controller.js) - HTTP Logic
-    ↓
-Service Layer (user.service.js) - Business Logic
-    ↓
-DAO Layer (user.dao.js) - Data Access
-    ↓
-Data Storage (user.data.js)
-    ↓
-Response to Client
-```
-
-
-### Named vs Default Exports
-
-Controller menggunakan keduanya untuk flexibility:
-
-```javascript
-// Named exports - untuk individual functions
-export const addUser = (req, res) => { ... };
-export const getUser = (req, res) => { ... };
-
-// Default export - untuk convenience
-export default {
-  addUser,
-  getUser,
-  getAllUsers,
-  updateUser,
-  removeUser
-};
-
-// Import options:
-// 1. Import default
-import userController from './user.controller.js';
-userController.addUser
-
-// 2. Import named
-import { addUser, getUser } from './user.controller.js';
-```
-
-
-### Helmet untuk Security
-
-Helmet adalah collection middleware yang mengatur HTTP headers untuk meningkatkan security Express app.
-
-**Security Headers yang Diatur Helmet:**
-
-1. **Content-Security-Policy (CSP)**: Mencegah XSS attacks
-2. **X-DNS-Prefetch-Control**: Kontrol browser DNS prefetching
-3. **X-Frame-Options**: Mencegah clickjacking attacks
-4. **X-Powered-By**: Menghilangkan header yang expose teknologi
-5. **Strict-Transport-Security (HSTS)**: Enforce HTTPS connections
-6. **X-Download-Options**: Mencegah IE dari executing downloads
-7. **X-Content-Type-Options**: Mencegah MIME sniffing
-8. **X-XSS-Protection**: Enable XSS filter di older browsers
-
-### Middleware Order dalam Server
-
-Urutan middleware sangat penting untuk proper functionality:
-
-```javascript
-// ✅ CORRECT ORDER
-app.use(helmet());           // 1. Security (paling atas)
-app.use(express.json());     // 2. Body parser
-app.use('/v1', routes);      // 3. Application routes
-app.use(errorHandler);       // 4. Error handler (paling bawah)
-
-// ❌ WRONG ORDER
-app.use('/v1', routes);      // Routes sebelum security
-app.use(helmet());           // Security terlambat
-```
-
-**Mengapa order penting:**
-
-- Helmet harus apply security headers sebelum routes diproses
-- Body parser harus parse request sebelum routes access req.body
-- Error handler harus catch errors dari semua middleware sebelumnya
-
-
-### Helmet Configuration (Optional)
-
-Helmet bisa dikustomisasi untuk kebutuhan spesifik:
-
-```javascript
-// Default - Recommended untuk most cases
-app.use(helmet());
-
-// Custom configuration
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      scriptSrc: ["'self'"],
-      imgSrc: ["'self'", "data:", "https:"]
-    }
-  },
-  hsts: {
-    maxAge: 31536000,        // 1 year
-    includeSubDomains: true,
-    preload: true
-  }
-}));
-```
-
-**Best Practice:** Gunakan default configuration kecuali ada kebutuhan khusus.
-
-### Import Organization dengan Controller
-
-Update import organization untuk include controllers:
-
-```javascript
-// ✅ GOOD
-// NPM packages
-import express from 'express';
-import helmet from 'helmet';
-import statusCodes from 'http-status-codes';
-
-// Local modules
-import userController from '../controllers/user.controller.js';
-import userService from '../services/user.service.js';
-import * as userSchema from '../schemas/user.schemas.js';
-```
-
-
-### Final Project Structure
-
-```
-project-root/
-├── src/
-│   ├── controllers/
-│   │   └── user.controller.js      # HTTP request/response logic
-│   ├── services/
-│   │   └── user.service.js         # Business logic
-│   ├── models/
-│   │   ├── user.dao.js             # Data access
-│   │   └── persistence/
-│   │       └── user.data.js        # Data storage
-│   ├── schemas/
-│   │   └── user.schemas.js         # Validation schemas
-│   ├── routes/
-│   │   ├── main.routes.js          # Main routes
-│   │   └── user.routes.js          # User routes
-│   └── server.js                   # Entry point
-├── package.json
-└── .babelrc
-```
-
-
-### Testing dengan Helmet
-
-Helmet tidak mengubah functionality aplikasi, hanya menambah security headers:
-
-```bash
-# Test endpoints seperti biasa
-POST   /v1/user
-GET    /v1/user/all
-GET    /v1/user/:id
-PUT    /v1/user/:id
-DELETE /v1/user/:id
-
-# Semua endpoints harus bekerja sama seperti sebelumnya
-# Hanya HTTP headers yang berbeda (lebih secure)
-```
-
-
-### Verifikasi Security Headers
-
-Untuk melihat security headers yang ditambahkan Helmet:
-
-**Di Browser:**
-
-1. Buka DevTools (F12)
-2. Tab Network
-3. Pilih request ke API
-4. Lihat Response Headers
-
-**Headers yang akan muncul:**
-
-```
-X-DNS-Prefetch-Control: off
-X-Frame-Options: SAMEORIGIN
-Strict-Transport-Security: max-age=15552000; includeSubDomains
-X-Download-Options: noopen
-X-Content-Type-Options: nosniff
-X-XSS-Protection: 0
-```
-
-
-### Controller Responsibilities
-
-**Controller HARUS handle:**
-
-- Extract data dari request (body, params, query)
-- Call appropriate service functions
-- Format response (status code, JSON structure)
-- Handle errors dan edge cases
-- Return HTTP response
-
-**Controller TIDAK BOLEH:**
-
-- Business logic (harus di service layer)
-- Data access logic (harus di DAO layer)
-- Validation logic (sudah di middleware)
-
-
-### Consistent Response Format
-
-Controller memastikan consistent response format:
-
-```javascript
-// Success response
-{
-  "status": "success",
-  "user": { ... }           // single resource
-  "users": [ ... ]          // collection
-  "message": "..."          // optional message
-}
-
-// Error response
-{
-  "status": "failure",
-  "message": "Error description"
-}
-```
-
-
-### Ringkasan
-
-**Key Concepts:**
-
-1. **Controller Pattern**: Separation of routing dan HTTP logic
-2. **Helmet**: Security middleware untuk HTTP headers
-3. **Middleware Order**: Security → Parser → Routes → Error Handler
-4. **Named + Default Exports**: Flexibility dalam imports
-5. **Separation of Concerns**: Routes → Controller → Service → DAO
-
-**Best Practices:**
-
-1. Keep routes clean - hanya routing logic
-2. Put HTTP logic di controllers
-3. Use Helmet untuk production security
-4. Maintain consistent response format
-5. Order middleware properly
-6. Named exports untuk individual functions, default untuk collection
-
-**Project Architecture:**
-
-- **Routes**: Endpoint definitions + middleware orchestration
-- **Controllers**: Request/response handling + HTTP logic
-- **Services**: Business logic
-- **DAO**: Data access operations
-- **Schemas**: Validation rules
-
-***
-
-**Final Notes:** Dengan sesi 1-7 ini, kita sudah memiliki REST API yang lengkap dengan:
-
-- Layered architecture (Routes → Controller → Service → DAO)
-- Input validation dengan Yup
-- Security dengan Helmet
-- ES6+ modern JavaScript features
-- Best practices dan proper separation of concerns
-
-API ini siap untuk development lebih lanjut seperti database integration, authentication/authorization, dan deployment ke production!
-
-
-
+Sebelum masuk ke fitur-fitur "advance" production (seperti Rate Limiting dan Logging di Sesi 9 & 10), ada baiknya kita rehat sejenak di **Sesi 8** untuk melihat gambaran besar (Big Picture) dan memastikan tidak ada hutang teknis sebelum kita "ngebut" lagi.
